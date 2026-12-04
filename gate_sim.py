@@ -10,19 +10,22 @@ import random
 from gate_rules import RULES
 
 # ---- settings -------------------------------------------------------------
-W, H = 1280, 860
+W, H = 1080, 1920    # 9:16, YouTube Shorts size
 GATE_HITS = [10, 100, 250, 1000, 25000, 100000]   # hits to break each gate, top to bottom
 GATES = len(GATE_HITS)
 MAX_VISIBLE = 80     # balls drawn per column (the real count can be huge). Lower = smoother; doesn't change who wins
-GRAVITY = 900.0
-BALL_R = 4
+BALL_R = 7
 DT = 1 / 60          # physics step (also the video frame time)
 TICK_GAP = 0.15      # bounce sound at most this often per column
 # ---------------------------------------------------------------------------
 
-TOP, BOTTOM = 140, H - 44
-PAD = 20
-GATE_H = 10
+TOP, BOTTOM = 560, 1600   # the columns. Above: title + header cards. Below: left clear for the Shorts captions
+PAD = 24
+GATE_H = 16
+SPAN = (BOTTOM - TOP) / (GATES + 1)   # gap between gates
+# Gravity grows with the gate gap so a bounce takes as long as it did in the old 1280x860 layout
+# (gap 96.6 px, gravity 900). Same bounce rhythm = same race timings, so presets still finish close.
+GRAVITY = 900.0 * SPAN / 96.57
 CAP = 10**3000
 RULE_BY_NAME = {r[0]: r for r in RULES}
 
@@ -69,9 +72,9 @@ class Lane:
         self.rule = RULE_BY_NAME[rule_name][2]
         self.x0, self.x1 = column_x(i)
         self.cx = (self.x0 + self.x1) / 2
-        span = (BOTTOM - TOP) / (GATES + 1)
-        self.gate_y = [TOP + span * (g + 1) for g in range(GATES)]
-        self.bounce_v = math.sqrt(2 * GRAVITY * span * 0.85)   # bounce about as high as one gate gap
+        self.gate_y = [TOP + SPAN * (g + 1) for g in range(GATES)]
+        self.bounce_v = math.sqrt(2 * GRAVITY * SPAN * 0.85)   # bounce about as high as one gate gap
+        self.k = k = SPAN / 96.57                                # old layout -> this one (sideways speeds)
         self.rng = random.Random(f"{seed}-{i}")
         self.count = start
         self.hp = [float(h) for h in GATE_HITS]
@@ -81,8 +84,8 @@ class Lane:
         self.last_tick = -1.0
         r = self.rng
         for _ in range(min(self.count, MAX_VISIBLE)):
-            self.add_ball(r.uniform(self.x0 + 10, self.x1 - 10), r.uniform(TOP + 10, TOP + 50),
-                          r.uniform(-150, 150), r.uniform(-50, 50))
+            self.add_ball(r.uniform(self.x0 + 10, self.x1 - 10), r.uniform(TOP + 10 * k, TOP + 50 * k),
+                          r.uniform(-150, 150) * k, r.uniform(-50, 50) * k)
 
     def add_ball(self, x, y, vx, vy):
         b = Ball()
@@ -111,7 +114,7 @@ class Lane:
                 if self.gate < GATES:
                     # keep them bouncing: every landing is a hit on the gate
                     b.vy = -self.bounce_v * r.uniform(0.6, 1.0)
-                    b.vx = max(-300, min(300, b.vx + r.uniform(-120, 120)))
+                    b.vx = max(-300 * self.k, min(300 * self.k, b.vx + r.uniform(-120, 120) * self.k))
                     hits += 1
                 else:
                     b.vy = -b.vy * 0.45 if abs(b.vy) > 60 else 0
@@ -139,7 +142,7 @@ class Lane:
         while len(self.balls) < target:                         # more balls: clones burst out
             src = r.choice(self.balls)
             ang = r.uniform(0, math.pi)
-            self.add_ball(src.x, src.y, math.cos(ang) * 250, math.sin(ang) * 250)
+            self.add_ball(src.x, src.y, math.cos(ang) * 250 * self.k, math.sin(ang) * 250 * self.k)
         self.gate += 1
         if self.gate == GATES:
             self.done_at = t

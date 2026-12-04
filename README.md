@@ -17,11 +17,11 @@ Tkinter comes with Python on Windows.
 |---|---|
 | P | Next preset (includes "Photo finish") |
 | M | Mute |
-| V | Save the current race as an MP4 (made in the background by `gate_video.py`) |
+| V | Save the current race as a 1080x1920 MP4 for Shorts (made in the background by `gate_video.py`) |
 | Space / R | Restart |
 | Esc | Quit |
 
-Pick each column's rule from its dropdown (about 100 in `gate_rules.py`). Each column has its own START BALLS box.
+The race is a 9:16 frame, scaled to fit your screen. Pick each column's rule (about 100 in `gate_rules.py`) and its START BALLS in the panel on the right.
 
 ## Files
 
@@ -30,6 +30,7 @@ Pick each column's rule from its dropdown (about 100 in `gate_rules.py`). Each c
 | `gates.py` | The game (Tkinter) |
 | `gate_rules.py` | The rules a column can use |
 | `gate_sim.py` | Physics, shared by the game and the video maker so replays match |
+| `gate_draw.py` | Draws each 1080x1920 frame, shared by the game and the video: change the look here |
 | `gate_sounds.py` | Sounds and volume |
 | `gate_video.py` | Replays a saved race to MP4 |
 | `races/` | Saved races (small JSON: rules, start balls, seed) |
