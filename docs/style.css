@@ -1,0 +1,7 @@
+body{margin:0;background:#0d0d12;color:#e8e8ef;font:17px/1.6 system-ui,Segoe UI,sans-serif}
+main{max-width:680px;margin:0 auto;padding:48px 22px}
+h1{font-size:2.1rem;margin:0 0 .3em;color:#ffd34d}
+h2{font-size:1.2rem;margin-top:2em;color:#ffd34d}
+a{color:#7cc4ff}
+.muted{color:#9a9aab;font-size:.9rem}
+nav{margin-bottom:2em}nav a{margin-right:1.2em}
