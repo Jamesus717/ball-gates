@@ -2,3 +2,8 @@ __pycache__/
 *.mp4
 races/race_*.json
 move.py
+queue/
+uploaded/
+client_secret*.json
+token.json
+daily.log

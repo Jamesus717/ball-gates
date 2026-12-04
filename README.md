@@ -23,6 +23,29 @@ Tkinter comes with Python on Windows.
 
 The race is a 9:16 frame, scaled to fit your screen. Pick each column's rule (about 100 in `gate_rules.py`) and its START BALLS in the panel on the right.
 
+## Automation (no clicking, no AI)
+
+```
+python batch.py --count 3        # find 3 exciting races, render them into queue/ with titles
+python upload.py --dry-run       # check what would go up
+python upload.py                 # upload queue/ to YouTube as private, move to uploaded/
+```
+
+`run_daily.bat` does both. Point Windows Task Scheduler at it to run every day. `uploaded/uploads.csv` lists every video with its link.
+
+`batch.py` tunes each column's starting balls so all four finish together, tries 12 rule sets per video and keeps the one with the closest finish and the most lead changes, 15 to 50 seconds long. Titles come from templates in `batch.py`.
+
+### YouTube setup (once)
+
+1. Make the test channel on YouTube.
+2. Go to console.cloud.google.com and make a new project.
+3. **APIs & Services → Library:** enable **YouTube Data API v3**.
+4. **OAuth consent screen:** External, add your Google account as a test user, then **Publish app** (set it to "In production"). Otherwise Google signs you out every 7 days and the daily run stops. Google shows an "unverified app" warning when you sign in; that's fine for your own app.
+5. **Credentials → Create credentials → OAuth client ID → Desktop app.** Download the JSON and save it here as `client_secret.json`.
+6. `pip install -r requirements.txt`, then run `python upload.py` once by hand. A browser opens: pick the test channel. The sign-in is saved to `token.json`.
+
+**Videos stay private** until Google audits the API project (free, but slow: the "YouTube API Services - Audit and Quota Extension Form"). Private is fine for testing.
+
 ## Files
 
 | File | What |
@@ -34,3 +57,6 @@ The race is a 9:16 frame, scaled to fit your screen. Pick each column's rule (ab
 | `gate_sounds.py` | Sounds and volume |
 | `gate_video.py` | Replays a saved race to MP4 |
 | `races/` | Saved races (small JSON: rules, start balls, seed) |
+| `batch.py` | Finds exciting races, renders them, writes titles into `queue/` |
+| `upload.py` | Uploads `queue/` to YouTube, moves done videos to `uploaded/` |
+| `run_daily.bat` | batch + upload, for Task Scheduler |

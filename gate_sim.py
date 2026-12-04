@@ -125,7 +125,9 @@ class Lane:
                 self.last_tick = t
                 events.append(("tick", self.i, self.gate))
             g = self.gate
-            weight = self.count / len(self.balls) if self.balls else 1   # each drawn ball = its share of the real count
+            # each drawn ball = its share of the real count. Capped at 10^12 so huge counts don't overflow a float:
+            # past that one bounce breaks any gate anyway
+            weight = min(self.count, 10**12) / len(self.balls) if self.balls else 1
             self.hp[g] = max(0.0, self.hp[g] - hits * weight)
             if self.hp[g] <= 0:
                 self.break_gate(t, events)
