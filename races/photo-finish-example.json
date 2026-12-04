@@ -1,0 +1,43 @@
+{
+  "seed": 44001728,
+  "lanes": [
+    {
+      "rule": "Halves",
+      "start": 88710
+    },
+    {
+      "rule": "x gate!",
+      "start": 10
+    },
+    {
+      "rule": "x3 then /2",
+      "start": 646
+    },
+    {
+      "rule": "Square then root",
+      "start": 623
+    }
+  ],
+  "results": [
+    {
+      "place": 1,
+      "rule": "Halves",
+      "time": 28.6
+    },
+    {
+      "place": 2,
+      "rule": "x gate!",
+      "time": 28.7
+    },
+    {
+      "place": 3,
+      "rule": "Square then root",
+      "time": 28.767
+    },
+    {
+      "place": 4,
+      "rule": "x3 then /2",
+      "time": 28.783
+    }
+  ]
+}
