@@ -48,10 +48,10 @@ python upload.py                 # upload queue/ to YouTube as private, move to 
 
 ## Posting through Buffer (TikTok, Instagram, YouTube)
 - `buffer_post.py` uploads each video in `queue/` to Buffer once, then makes a post on every connected TikTok, Instagram (Reel) and YouTube (Short) channel.
-- **Drafts by default**: approve them in Buffer. `--queue` schedules them straight into the queue (public). `--dry-run` to check first.
+- **Drafts by default**: approve them in Buffer. `--queue` schedules each video at the next free slot (12:00, 17:00, 20:00 local; change with `--slots`), the same time on every channel. `--dry-run` to check first.
 - Needs `BUFFER_API_KEY=...` in `.env` (gitignored). The key needs the `assets:write` and `assets:read` scopes.
 - Buffer free plan: 3 channels, 10 scheduled posts per channel at a time (drafts don't count).
-- Done videos move to `posted/`, logged in `posted/posts.csv`. `run_daily.bat` uses this route.
+- Done videos move to `posted/`, logged in `posted/posts.csv` (also how it knows which slots are taken). `run_daily.bat` runs `batch.py --count 3` then `buffer_post.py --queue`, every day at 09:00 from Task Scheduler.
 
 ## Files
 
@@ -67,3 +67,7 @@ python upload.py                 # upload queue/ to YouTube as private, move to 
 | `batch.py` | Finds exciting races, renders them, writes titles into `queue/` |
 | `upload.py` | Uploads `queue/` to YouTube, moves done videos to `uploaded/` |
 | `run_daily.bat` | batch + upload, for Task Scheduler |
+
+## The video
+- Opens with the hook: big **1 2 3 4** badges, "PICK 1, 2, 3 OR 4!" and a **3-2-1 countdown** (3 s, `INTRO` in `gate_video.py`), then the balls drop.
+- Every column starts with about the same number of balls (40-600, front-runners within 10%). 2 or 3 front-runners finish close; the rest are clearly slower.

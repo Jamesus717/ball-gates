@@ -2,7 +2,8 @@
 
     python buffer_post.py --dry-run        # show what would go out, send nothing
     python buffer_post.py                  # DRAFTS on every channel: approve them in Buffer
-    python buffer_post.py --queue          # straight into each channel's Buffer queue (goes public)
+    python buffer_post.py --queue          # schedule each video at the next free time slot (goes public)
+    python buffer_post.py --queue --slots 12:00,17:00,20:00
     python buffer_post.py --file uploaded/short_x.mp4 --only youtube
 
 Needs BUFFER_API_KEY in .env (Buffer > Settings > API; the key needs the
@@ -12,6 +13,12 @@ and every post is logged in posted/posts.csv.
 
 Buffer free plan: 3 channels, 10 scheduled posts per channel at a time.
 Drafts don't count towards that limit; --queue posts do.
+
+Time slots (your PC's local time): each video gets the next free slot at least
+20 minutes away, the same slot on every channel. Used slots are read from
+posted/posts.csv, so running it twice never doubles up a slot. Default slots
+12:00, 17:00 and 20:00: lunch, after school/work, and evening, the usual best
+times for Shorts, Reels and TikTok.
 """
 import argparse
 import base64
@@ -21,7 +28,7 @@ import json
 import os
 import shutil
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 import requests
 
@@ -32,6 +39,8 @@ API = "https://api.buffer.com"
 UPLOADS = "https://uploads.buffer.com/uploads"
 YT_CATEGORY = "24"   # Entertainment
 SERVICES = ("tiktok", "instagram", "youtube")
+SLOTS = "12:00,17:00,20:00"
+LEAD = timedelta(minutes=20)        # never schedule closer than this to now
 
 
 def api_key():
@@ -89,7 +98,7 @@ class Buffer:
             raise SystemExit(f"upload not ready: {asset.get('status')}")
         return asset["id"]
 
-    def post(self, chan, asset, meta, draft):
+    def post(self, chan, asset, meta, draft, due=None):
         title = meta["title"]
         caption = f"{title.replace(' #shorts', '')}\n\nComment your guess before the end!\n\n" \
                   "#maths #satisfying #simulation #ballrace #fyp"
@@ -104,10 +113,12 @@ class Buffer:
         else:
             text = caption
         inp = {"text": text, "channelId": chan["id"], "schedulingType": "automatic",
-               "mode": "addToQueue", "saveToDraft": draft,
+               "mode": "customScheduled" if due else "addToQueue", "saveToDraft": draft,
                "assets": [{"video": {"id": asset, "metadata": {"thumbnailOffset": 1000}}}]}
         if md:
             inp["metadata"] = md
+        if due:
+            inp["dueAt"] = due
         data = self.gql("mutation($input: CreatePostInput!) { createPost(input: $input) { "
                         "... on PostActionSuccess { post { id dueAt status } } "
                         "... on MutationError { message } } }", {"input": inp})["createPost"]
@@ -125,6 +136,35 @@ def queued():
     return out
 
 
+def used_slots():
+    """dueAt times already taken by scheduled posts (from posts.csv), as UTC ISO strings to the minute."""
+    path = os.path.join(DONE, "posts.csv")
+    out = set()
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                if row.get("due_at") and not row["status"].startswith("failed"):
+                    out.add(row["due_at"][:16])
+    return out
+
+
+def slot_times(slots, used):
+    """Endless next free slots: aware datetimes in local time, at least LEAD from now."""
+    times = sorted(tuple(int(x) for x in s.split(":")) for s in slots.split(","))
+    now = datetime.now().astimezone()
+    day = now.date()
+    while True:
+        for h, m in times:
+            t = datetime(day.year, day.month, day.day, h, m).astimezone()
+            if t >= now + LEAD and utc(t)[:16] not in used:
+                yield t
+        day += timedelta(days=1)
+
+
+def utc(t):
+    return t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
 def log(rows):
     os.makedirs(DONE, exist_ok=True)
     path = os.path.join(DONE, "posts.csv")
@@ -138,7 +178,8 @@ def log(rows):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--queue", action="store_true", help="schedule into the Buffer queue (public) instead of drafts")
+    ap.add_argument("--queue", action="store_true", help="schedule at the next free slots (public) instead of drafts")
+    ap.add_argument("--slots", default=SLOTS, help=f"posting times, local, comma separated (default {SLOTS})")
     ap.add_argument("--limit", type=int, default=0, help="post at most this many videos (default: all)")
     ap.add_argument("--only", choices=SERVICES, help="post to just this service")
     ap.add_argument("--file", help="post this mp4 (needs its .meta.json) instead of queue/; it isn't moved")
@@ -162,18 +203,21 @@ def main():
     print("channels: " + ", ".join(f"{c['service']} ({c['name']})" for c in chans))
 
     failed = False
+    slots = slot_times(args.slots, used_slots())
     for mp4, meta_path in todo:
         with open(meta_path, encoding="utf-8") as f:
             meta = json.load(f)
         name = os.path.basename(mp4)
-        print(f"{'would post' if args.dry_run else 'post'} as {how}: {name}  {meta['title']}")
+        when = next(slots) if args.queue else None
+        at = f" at {when:%a %d %b %H:%M}" if when else ""
+        print(f"{'would post' if args.dry_run else 'post'} as {how}{at}: {name}  {meta['title']}")
         if args.dry_run:
             continue
         asset = bf.upload(org, mp4)
         rows, ok = [], True
         for c in chans:
             try:
-                p = bf.post(c, asset, meta, draft=not args.queue)
+                p = bf.post(c, asset, meta, draft=not args.queue, due=utc(when) if when else None)
                 print(f"  {c['service']}: {p['status']} {p.get('dueAt') or ''}")
                 rows.append([datetime.now().isoformat(timespec="seconds"), name, c["service"], c["name"],
                              p["id"], p["status"], p.get("dueAt") or "", meta["title"]])

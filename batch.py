@@ -3,13 +3,16 @@
     python batch.py               # 3 videos into queue/
     python batch.py --count 5
 
-For each video it tries random sets of 4 rules, tunes each column's starting
-balls so all four finish near the same moment (a photo finish), simulates them
-without drawing (fast), keeps the most exciting one,
+Every column starts with a similar number of balls (within 10%). For each try it
+times a batch of random rules from that start, picks 2 or 3 front-runners that
+finish close together plus slower rules for the other columns, nudges the
+front-runners' starting balls (still within 10%) so they finish even closer,
+simulates the race without drawing (fast), keeps the most exciting one,
 renders it to MP4 with gate_video.py and writes a .meta.json next to it with
 the title, description and tags. upload.py then posts everything in queue/.
 
-"Exciting" = close finish + the lead changing hands + a good length.
+"Exciting" = a tight finish between the front-runners + the lead changing hands.
+The video opens with "pick 1, 2, 3 or 4" and a 3-2-1 countdown (gate_video.py).
 No AI anywhere: titles come from the templates below.
 """
 import argparse
@@ -29,17 +32,20 @@ QUEUE = os.path.join(HERE, "queue")
 MIN_LEN, MAX_LEN = 15, 50     # seconds of racing we want (video adds ~3.5 s for the placings)
 
 TITLES = [
-    "{a} vs {b} vs {c} vs {d}: which rule wins?",
-    "Which maths rule wins? {a} vs {b} vs {c} vs {d}",
-    "4 maths rules race to the bottom. Who wins?",
-    "Guess the winner: {a}, {b}, {c} or {d}?",
-    "Which rule breaks every gate first?",
+    "Pick 1, 2, 3 or 4: which one wins?",
+    "Pick a number. Which one breaks every gate first?",
+    "1, 2, 3 or 4? Pick before the balls drop!",
+    "Which number wins? {a} vs {b} vs {c} vs {d}",
+    "Pick your column: {a}, {b}, {c} or {d}?",
 ]
+START_MIN, START_MAX = 40, 600   # every column starts near the same random count in this range
+JITTER = 0.10                    # front-runners may start up to 10% off it
+CLOSE = 3.0                      # seconds: how close the front-runners must finish before nudging
 DESCRIPTION = """Four columns of balls race down through 6 gates. Every bounce knocks hits off the gate. When a gate breaks, the column's maths rule changes how many balls it has.
 
 {lanes}
 
-Which one did you pick? Comment your guess before the end!
+Which number did you pick? Comment it before the end!
 
 #shorts #maths #satisfying #simulation #ballrace"""
 TAGS = ["ball race", "maths", "math", "satisfying", "simulation", "which wins", "shorts"]
@@ -56,34 +62,55 @@ def lane_time(i, name, start, seed, cap):
     return lane.done_at
 
 
-def tune_start(i, name, seed, target):
-    """Starting balls that make this column finish as close to `target` seconds as we can find.
-    More balls = more hits = faster, so halve the range each try (on a log scale, 1 to 10 million)."""
-    lo, hi, best = 0.0, math.log(10**7), None
-    for _ in range(16):
-        mid = (lo + hi) / 2
-        start = max(1, int(math.exp(mid)))
+def tune_start(i, name, seed, target, lo, hi):
+    """Starting balls between lo and hi that make this column finish closest to `target` seconds.
+    More balls = more hits = faster, so halve the range each try."""
+    best = None
+    for _ in range(9):
+        start = (lo + hi) // 2
         t = lane_time(i, name, start, seed, target * 1.5)
         if t is not None and (best is None or abs(t - target) < abs(best[1] - target)):
             best = (start, t)
         if t is None or t > target:
-            lo = mid                                              # too slow: more balls
+            lo = start + 1                                        # too slow: more balls
         else:
-            hi = mid
+            hi = start - 1
+        if lo > hi:
+            break
     return best
 
 
-def tuned_lanes(rng, seed):
-    """4 random rules with starting balls tuned so they all finish near the same moment, or None."""
-    target = rng.uniform(MIN_LEN + 7, MAX_LEN - 12)
-    lanes = []
-    for name, _, _ in rng.sample(RULES, 16):                       # up to 16 rules to find 4 that fit
-        best = tune_start(len(lanes), name, seed, target)
-        if best and abs(best[1] - target) <= 0.6:                  # can't hit the time (e.g. pure luck): skip it
-            lanes.append((name, best[0]))
-            if len(lanes) == 4:
-                return lanes
-    return None
+def similar_lanes(rng, seed):
+    """4 rules from a similar start where 2 or 3 front-runners finish close. Returns ([(rule, start)], k) or None."""
+    base = int(math.exp(rng.uniform(math.log(START_MIN), math.log(START_MAX))))
+    timed = []
+    for name, _, _ in RULES:                                     # all ~100: most explode or crawl
+        t = lane_time(0, name, base, seed, MAX_LEN - 2)
+        if t is not None and t >= MIN_LEN:
+            timed.append((t, name))
+    timed.sort()
+    k = rng.choice([2, 3, 3])
+    best = None
+    for j in range(len(timed) - k + 1):                          # k front-runners in a row...
+        lead = timed[j:j + k]
+        spread = lead[-1][0] - lead[0][0]
+        slow = [x for x in timed[j + k:] if x[0] >= lead[-1][0] + 1.0]   # ...and clearly slower ones after
+        if spread <= CLOSE and len(slow) >= 4 - k and (best is None or spread < best[0]):
+            best = (spread, lead, rng.sample(slow, 4 - k))
+    if not best:
+        return None
+    _, lead, rest = best
+    cols = list(range(4))
+    rng.shuffle(cols)                                           # front-runners anywhere, not always 1 and 2
+    target = sum(t for t, _ in lead) / k
+    spec = [None] * 4
+    lo, hi = int(base * (1 - JITTER)), max(int(base * (1 + JITTER)), int(base * (1 - JITTER)) + 1)
+    for (t, name), col in zip(lead, cols):
+        tuned = tune_start(col, name, seed, target, lo, hi)
+        spec[col] = (name, tuned[0] if tuned else base)
+    for (t, name), col in zip(rest, cols[k:]):
+        spec[col] = (name, base)
+    return spec, k
 
 
 def progress(lane):
@@ -93,7 +120,7 @@ def progress(lane):
     return lane.gate + 1 - lane.hp[lane.gate] / GATE_HITS[lane.gate]
 
 
-def score(race_spec, seed):
+def score(race_spec, seed, k):
     """Simulate a race without drawing. Returns (score, info) or None if it's no good."""
     race = Race(race_spec, seed)
     leader, changes, step = None, 0, 0
@@ -112,20 +139,23 @@ def score(race_spec, seed):
     if length < MIN_LEN:
         return None
     gap12 = order[1].done_at - order[0].done_at
-    spread = order[-1].done_at - order[0].done_at
-    s = min(changes, 6) * 1.0 - gap12 * 3.0 - spread * 0.5
-    return s, {"length": round(length, 2), "gap12": round(gap12, 2), "spread": round(spread, 2),
-               "lead_changes": changes}
+    front = order[k - 1].done_at - order[0].done_at              # how tight the 2-3 front-runners are
+    if gap12 > 1.0 or gap12 < 0.03:                              # close, but no dead heat (+0.00s looks odd)
+        return None
+    s = min(changes, 6) * 1.0 - gap12 * 4.0 - front * 1.5
+    return s, {"length": round(length, 2), "gap12": round(gap12, 2), "front": round(front, 2),
+               "close": k, "lead_changes": changes}
 
 
 def find_race(rng, tries):
     best = None
     for _ in range(tries):
         seed = rng.randrange(10**9)
-        spec = tuned_lanes(rng, seed)
-        if not spec:
+        found = similar_lanes(rng, seed)
+        if not found:
             continue
-        r = score(spec, seed)
+        spec, k = found
+        r = score(spec, seed, k)
         if r and (best is None or r[0] > best[0]):
             best = (r[0], spec, seed, r[1])
     return best

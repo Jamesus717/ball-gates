@@ -72,7 +72,7 @@ def save(name, samples):
     return path
 
 
-NAMES = [f"tick{c}" for c in range(4)] + [f"break{g}" for g in range(6)] + ["finish", "podium", "go"]
+NAMES = [f"tick{c}" for c in range(4)] + [f"break{g}" for g in range(6)] + ["finish", "podium", "go", "count"]
 
 
 def build():
@@ -105,11 +105,13 @@ def build():
     # race start blip
     files["go"] = save("go", mix(tone(PENTA[5], 0.12, vol=0.35, decay=20), tone(PENTA[10], 0.25, vol=0.35, decay=10),
                                  offsets=[0, 0.12]))
+    # countdown beep (3, 2, 1)
+    files["count"] = save("count", tone(PENTA[3], 0.22, vol=0.4, decay=9, harmonics=(1.0, 0.4, 0.15)))
     return files
 
 
 # ---- playback -------------------------------------------------------------
-VOICES = {"tick": 6, "break": 3, "finish": 3, "podium": 1, "go": 1}
+VOICES = {"tick": 6, "break": 3, "finish": 3, "podium": 1, "go": 1, "count": 1}
 
 
 class Sounds:

@@ -17,7 +17,8 @@ BG_TOP, BG_BOT = "#0b0f1a", "#161226"
 PANEL, TRACK, TEXT, DIM = "#121a26", "#1d2736", "#eef2f7", "#6b7a8f"
 MEDALS = ["#ffd54a", "#d7dde5", "#e0915a", "#7d8a9c"]
 PLACES = ["1st", "2nd", "3rd", "4th"]
-TITLE = "WHICH RULE WINS?"
+TITLE = "WHICH NUMBER WINS?"
+PICK = "PICK 1, 2, 3 OR 4!"
 
 CARD_TOP = 300           # header cards sit between here and TOP
 FONTS = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
@@ -76,7 +77,8 @@ def count_text(n):
 
 def sound_name(kind, i, g):
     """The gate_sounds name for a race event, or None."""
-    return {"tick": f"tick{i}", "break": f"break{min(g, 5)}", "finish": "finish", "podium": "podium"}.get(kind)
+    return {"tick": f"tick{i}", "break": f"break{min(g, 5)}", "finish": "finish", "podium": "podium",
+            "count": "count", "go": "go"}.get(kind)
 
 
 class LaneLook:
@@ -100,6 +102,32 @@ def grid(d, x0, x1):
         d.line([x0 + 4, y, x1 - 4, y], fill="#161f2c", width=2)
 
 
+def badge(d, cx, cy, r, i, c):
+    """Round number badge: the number viewers pick."""
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=c, outline=TEXT, width=3)
+    d.text((cx, cy - 2), str(i + 1), font=font("seguibl.ttf", int(r * 1.3)), fill="#0b0f1a", anchor="mm")
+
+
+def draw_intro(img, race, left):
+    """The hook before the drop: big 1 2 3 4, 'pick one', and a 3-2-1 countdown. left = seconds to go."""
+    shade = Image.new("RGBA", (W, int(BOTTOM - TOP)), (6, 8, 14, 175))
+    img.paste(shade, (0, int(TOP)), shade)
+    d = ImageDraw.Draw(img)
+    for lane in race.lanes:
+        x0, x1 = column_x(lane.i)
+        cx = (x0 + x1) / 2
+        badge(d, cx, TOP + 190, 92, lane.i, COLOURS[lane.i])
+    d.text((W / 2, TOP + 400), PICK, font=fit(d, PICK, "seguibl.ttf", 84, W - 2 * PAD), fill=TEXT, anchor="mm",
+           stroke_width=6, stroke_fill="#0b0f1a")
+    n = math.ceil(left - 1e-9)
+    frac = n - left                                            # 0 at the start of each second, -> 1
+    size = int(330 * (1.3 - 0.3 * min(1.0, frac * 4)))         # punches in, then settles
+    col = blend("#ffffff", "#ffd54a", frac)
+    d.text((W / 2, TOP + 700), str(n), font=font("seguibl.ttf", size), fill=col, anchor="mm",
+           stroke_width=10, stroke_fill="#0b0f1a")
+    return img
+
+
 def make_base(race):
     """Everything that doesn't move: background, title, panels, rule names."""
     img = Image.new("RGB", (W, H))
@@ -120,9 +148,10 @@ def make_base(race):
         # header card
         d.rectangle([x0, CARD_TOP, x1, TOP - 14], fill=PANEL, outline=blend(PANEL, c, 0.4), width=2)
         d.rectangle([x0, CARD_TOP, x1, CARD_TOP + 7], fill=c)
+        badge(d, cx, CARD_TOP, 30, lane.i, c)
         lines, f = wrap(d, lane.name, "segoeuib.ttf", 30, cw - 24)
         lh = f.size * 1.15
-        y = 352 - lh * (len(lines) - 1) / 2
+        y = 362 - lh * (len(lines) - 1) / 2
         for line in lines:
             d.text((cx, y), line, font=f, fill=TEXT, anchor="mm")
             y += lh
@@ -188,7 +217,7 @@ def draw_frame(base, race, looks):
     else:
         w = race.winner
         c = COLOURS[w.i]
-        txt = f"{w.name} wins!"
+        txt = f"#{w.i + 1} {w.name} wins!"
         f = fit(d, txt, "seguisb.ttf", 40, W - 2 * PAD - 40)
         x0, y0, x1, y1 = d.textbbox((W / 2, 262), txt, font=f, anchor="mm")
         d.rectangle([x0 - 20, y0 - 8, x1 + 20, y1 + 8], fill=PANEL, outline=c, width=3)
@@ -199,8 +228,11 @@ def draw_frame(base, race, looks):
 class Show:
     """A race plus everything needed to draw it. advance() = one physics step, frame() = the picture."""
 
-    def __init__(self, race):
+    def __init__(self, race, intro=0.0):
+        """intro: seconds of 'pick a number' + countdown before the balls drop (0 = straight in)."""
         self.race = race
+        self.intro_frames = round(intro / DT)
+        self.f = 0
         self.looks = [LaneLook(l) for l in race.lanes]
         self.fx = random.Random(race.seed)                       # sparks only: keeps videos repeatable
         self.base = make_base(race)
@@ -209,6 +241,15 @@ class Show:
     def advance(self):
         """Step the race once. Returns its events: [(kind, column, gate)]."""
         race = self.race
+        if self.f < self.intro_frames:                           # countdown: the race waits
+            per = round(1 / DT)
+            left = self.intro_frames - self.f
+            events = [("count", -1, 0)] if left % per == 0 or self.f == 0 else []
+            self.f += 1
+            if self.f == self.intro_frames:
+                events.append(("go", -1, 0))
+            return events
+        self.f += 1
         events = race.step()
         for kind, i, g in events:
             if kind == "break":
@@ -239,4 +280,7 @@ class Show:
         return events
 
     def frame(self):
-        return draw_frame(self.base, self.race, self.looks)
+        img = draw_frame(self.base, self.race, self.looks)
+        if self.f < self.intro_frames:
+            img = draw_intro(img, self.race, (self.intro_frames - self.f) * DT)
+        return img

@@ -24,6 +24,7 @@ from gate_sounds import RATE, build as build_sounds
 FPS = round(1 / DT)
 TAIL = 3.5            # seconds to keep filming after the placings appear
 MAX_SECONDS = 600     # give up on races longer than this
+INTRO = 3.0           # seconds of "pick 1, 2, 3 or 4" + 3-2-1 countdown before the drop
 VOLUME = 0.8
 
 
@@ -52,13 +53,13 @@ def mix_audio(sound_events, seconds, out_path):
         w.writeframes(pcm.tobytes())
 
 
-def render(json_path):
+def render(json_path, intro=INTRO):
     with open(json_path, encoding="utf-8") as f:
         race = Race.from_dict(json.load(f))
     mp4 = json_path[:-5] + ".mp4"
     tmp_video, tmp_audio = mp4 + ".video.mp4", mp4 + ".audio.wav"
-    show = Show(race)
-    sounds = [(0.0, "go")]
+    show = Show(race, intro)
+    sounds = [] if intro else [(0.0, "go")]
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     enc = subprocess.Popen([ffmpeg, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
@@ -78,7 +79,7 @@ def render(json_path):
             for kind, i, g in show.advance():
                 name = sound_name(kind, i, g)
                 if name:
-                    sounds.append((race.t, name))
+                    sounds.append((frames * DT, name))
             if show.done and end_frame is None:
                 end_frame = frames + int(TAIL * FPS)
             if frames % (FPS * 5) == 0:
