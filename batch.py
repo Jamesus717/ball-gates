@@ -75,19 +75,25 @@ TAGS = ["ball race", "maths", "math", "satisfying", "simulation", "which wins", 
 
 
 def load_history(path, today):
-    """The races of the last KEEP_DAYS days. A missing or broken file just means no history:
-    it must never stop the daily run."""
+    """The races of the last KEEP_DAYS days. A missing or broken file just means no history, and a
+    broken entry is dropped on its own: it must never stop the daily run."""
     try:
         with open(path, encoding="utf-8") as f:
-            races = json.load(f)
-        since = (today - timedelta(days=KEEP_DAYS)).isoformat()
-        return [r for r in races if r["date"] > since
-                and all(key in r for key in ("scheme", "gates", "families", "rules"))]
+            races = list(json.load(f))
     except FileNotFoundError:
         return []
-    except (OSError, ValueError, KeyError, TypeError) as e:
+    except (OSError, ValueError, TypeError) as e:
         print(f"variety history unreadable, starting a new one: {e}")
         return []
+    since = (today - timedelta(days=KEEP_DAYS)).isoformat()
+    good = []
+    for r in races:
+        try:
+            if r["date"] > since and all(isinstance(r[key], list) for key in ("gates", "families", "rules"))                     and isinstance(r["scheme"], str):
+                good.append(r)
+        except (KeyError, TypeError):
+            print(f"variety history: skipping a broken entry: {str(r)[:80]}")
+    return good
 
 
 def save_history(path, races):
