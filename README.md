@@ -46,6 +46,13 @@ python upload.py                 # upload queue/ to YouTube as private, move to 
 
 **Videos stay private** until Google audits the API project (free, but slow: the "YouTube API Services - Audit and Quota Extension Form"). Private is fine for testing.
 
+## Posting through Buffer (TikTok, Instagram, YouTube)
+- `buffer_post.py` uploads each video in `queue/` to Buffer once, then makes a post on every connected TikTok, Instagram (Reel) and YouTube (Short) channel.
+- **Drafts by default**: approve them in Buffer. `--queue` schedules them straight into the queue (public). `--dry-run` to check first.
+- Needs `BUFFER_API_KEY=...` in `.env` (gitignored). The key needs the `assets:write` and `assets:read` scopes.
+- Buffer free plan: 3 channels, 10 scheduled posts per channel at a time (drafts don't count).
+- Done videos move to `posted/`, logged in `posted/posts.csv`. `run_daily.bat` uses this route.
+
 ## Files
 
 | File | What |
