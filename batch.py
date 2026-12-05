@@ -89,7 +89,12 @@ def load_history(path, today):
     good = []
     for r in races:
         try:
-            if r["date"] > since and all(isinstance(r[key], list) for key in ("gates", "families", "rules"))                     and isinstance(r["scheme"], str):
+            words = [r["date"], r["scheme"]]
+            for key in ("gates", "families", "rules"):
+                words += r[key] if isinstance(r[key], list) else [None]
+            if not all(isinstance(w, str) for w in words):
+                raise TypeError
+            if r["date"] > since:
                 good.append(r)
         except (KeyError, TypeError):
             print(f"variety history: skipping a broken entry: {str(r)[:80]}")
