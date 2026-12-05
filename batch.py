@@ -2,32 +2,45 @@
 
     python batch.py               # 3 videos into queue/
     python batch.py --count 5
+    python batch.py --count 1 --scheme comeback --out C:\\temp\\test
 
-Every column starts with a similar number of balls (within 10%). For each try it
-times a batch of random rules from that start, picks 2 or 3 front-runners that
-finish close together plus slower rules for the other columns, nudges the
-front-runners' starting balls (still within 10%) so they finish even closer,
-simulates the race without drawing (fast), keeps the most exciting one,
-renders it to MP4 with gate_video.py and writes a .meta.json next to it with
-the title, description and tags. upload.py then posts everything in queue/.
+Each video gets a race scheme, spread so 3 videos get one of each:
+    comeback   whoever leads halfway through the winner's race does not win
+    steady     one column is never behind, from 2 s after the drop to the finish
+    photo      1st and 2nd are 0.03 to 0.15 s apart
 
-"Exciting" = a tight finish between the front-runners + the lead changing hands.
+Every race gets its own gates (tough, weak, bouncy, rapid or narrow, gate_sim.py) and 4 rules from
+4 different look-alike families (gate_rules.py).
+A history file (posted/variety_history.json) keeps a week of races so the daily run stays fresh: no
+gate layout and no scheme + families mix comes back within 7 days, rules used in the last 2 days sit
+out, and videos from one day differ in their special gates and share at most 2 families. Every column starts with a similar number of balls
+(within 10%). For each try it times a sample of rules from that start, picks 2 or 3 front-runners
+that finish close together plus slower rules for the other columns, nudges the front-runners'
+starting balls (still within 10%) to shape the race, and checks it against the scheme. Columns never
+affect each other, so each is simulated on its own, without drawing (fast). The most exciting match is
+rendered to MP4 with gate_video.py, with a .meta.json next to it holding the title, description and
+tags. upload.py or buffer_post.py then posts everything in queue/.
+
 The video opens with "pick 1, 2, 3 or 4" and a 3-2-1 countdown (gate_video.py).
 No AI anywhere: titles come from the templates below.
 """
 import argparse
+import itertools
 import json
 import math
 import os
 import random
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 import gate_video
-from gate_rules import RULES
-from gate_sim import DT, GATE_HITS, GATES, Lane, Race
+from gate_rules import FAMILIES, FAMILY_OF
+from gate_sim import DT, Lane, Race, random_gates
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 QUEUE = os.path.join(HERE, "queue")
+HISTORY = os.path.join(HERE, "posted", "variety_history.json")
+KEEP_DAYS = 7                    # no repeat of a gate layout or scheme + families within this many days
+REST_DAYS = 2                    # rules sit out this many days after being used
 
 MIN_LEN, MAX_LEN = 15, 50     # seconds of racing we want (video adds ~3.5 s for the placings)
 
@@ -41,7 +54,17 @@ TITLES = [
 START_MIN, START_MAX = 40, 600   # every column starts near the same random count in this range
 JITTER = 0.10                    # front-runners may start up to 10% off it
 CLOSE = 3.0                      # seconds: how close the front-runners must finish before nudging
-DESCRIPTION = """Four columns of balls race down through 6 gates. Every bounce knocks hits off the gate. When a gate breaks, the column's maths rule changes how many balls it has.
+SAMPLE = 72                      # rules timed per try, spread over the families (~4-5 s a try)
+TUNES = 12                       # starting counts tried when tuning a front-runner
+VARIANTS = 6                     # best starting counts per front-runner that get mixed and matched
+BUILDS = 3                       # sets of front-runners shaped per try, until one fits the scheme
+SCHEMES = ("comeback", "steady", "photo")
+DEAD_HEAT = 0.03                 # 1st and 2nd closer than this looks odd (+0.00s)
+MAX_GAP = 1.0                    # seconds: 1st and 2nd further apart than this isn't exciting
+PHOTO_GAP = 0.15                 # photo finish: 1st and 2nd no further apart than this
+GRACE = 2.0                      # steady: the opening scramble before "never behind" counts
+COMEBACK_LEAD = 0.05             # comeback: gates the halfway leader is ahead of the winner, so it shows
+DESCRIPTION = """Four columns of balls race down through 6 gates. Every bounce knocks hits off the gate (some gates are tough, weak, bouncy, rapid or narrow). When a gate breaks, the column's maths rule changes how many balls it has.
 
 {lanes}
 
@@ -51,114 +74,289 @@ Which number did you pick? Comment it before the end!
 TAGS = ["ball race", "maths", "math", "satisfying", "simulation", "which wins", "shorts"]
 
 
-def lane_time(i, name, start, seed, cap):
-    """Finish time of one column on its own (columns never affect each other), or None if over cap."""
-    lane, t, events = Lane(i, name, start, seed), 0.0, []
+def load_history(path, today):
+    """The races of the last KEEP_DAYS days. A missing or broken file just means no history:
+    it must never stop the daily run."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            races = json.load(f)
+        since = (today - timedelta(days=KEEP_DAYS)).isoformat()
+        return [r for r in races if r["date"] > since
+                and all(key in r for key in ("scheme", "gates", "families", "rules"))]
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print(f"variety history unreadable, starting a new one: {e}")
+        return []
+
+
+def save_history(path, races):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(races, f, indent=1)
+    os.replace(path + ".tmp", path)
+
+
+def record(day, scheme, spec, gates):
+    names = [n for n, _ in spec]
+    return {"date": day.isoformat(), "scheme": scheme, "gates": [g["type"] for g in gates],
+            "families": sorted(FAMILY_OF[n] for n in names), "rules": names}
+
+
+def resting_rules(history, today):
+    since = (today - timedelta(days=REST_DAYS)).isoformat()
+    return {n for r in history if r["date"] > since for n in r["rules"]}
+
+
+def fresh_gates(rng, history, today):
+    """Random gates whose layout wasn't used this week and whose special types differ from today's others."""
+    layouts = [r["gates"] for r in history]
+    mixes = [set(r["gates"]) for r in history if r["date"] == today.isoformat()]
+    for _ in range(200):
+        gates = random_gates(rng)
+        kinds = [g["type"] for g in gates]
+        if kinds not in layouts and set(kinds) not in mixes:
+            break
+    return gates
+
+
+def fresh_rules(spec, scheme, history, today):
+    """True unless this scheme + families ran this week, or 3+ families match another video of today."""
+    families = sorted(FAMILY_OF[n] for n, _ in spec)
+    for r in history:
+        if r["scheme"] == scheme and r["families"] == families:
+            return False
+        if r["date"] == today.isoformat() and len(set(families) & set(r["families"])) > 2:
+            return False
+    return True
+
+
+def lane_run(i, name, start, seed, gates, cap=MAX_LEN):
+    """One column on its own (columns never affect each other): its progress after every step until it
+    finishes, or None if over cap. It finishes at len(trace) * DT, exactly as in a full Race."""
+    lane, trace, events = Lane(i, name, start, seed, gates), [], []
     while lane.done_at is None:
-        t += DT
+        t = (len(trace) + 1) * DT
         if t > cap:
             return None
         lane.step(t, events)
-    return lane.done_at
+        trace.append(lane.progress())
+    return trace
 
 
-def tune_start(i, name, seed, target, lo, hi):
-    """Starting balls between lo and hi that make this column finish closest to `target` seconds.
-    More balls = more hits = faster, so halve the range each try."""
-    best = None
-    for _ in range(9):
-        start = (lo + hi) // 2
-        t = lane_time(i, name, start, seed, target * 1.5)
-        if t is not None and (best is None or abs(t - target) < abs(best[1] - target)):
-            best = (start, t)
-        if t is None or t > target:
-            lo = start + 1                                        # too slow: more balls
+def secs(trace):
+    return len(trace) * DT
+
+
+def tune_start(rng, i, name, seed, gates, aim, lo, hi, floor=0.0, close=0.3):
+    """Try starting counts between lo and hi, looking for one that finishes close to `aim` seconds and not
+    before `floor`. Returns every finish found as [(starting balls, trace)], best first. More balls usually means faster, so halve the range; many rules are jumpy, so after
+    that try other starts until one lands within `close` seconds."""
+    found, tried, a, b = [], set(), lo, hi
+    spare = rng.sample(range(lo, hi + 1), min(TUNES, hi - lo + 1))
+    while len(tried) < TUNES:
+        if a <= b:
+            start = (a + b) // 2
         else:
-            hi = start - 1
-        if lo > hi:
+            start = next((x for x in spare if x not in tried), None)
+            if start is None:
+                break
+        tried.add(start)
+        trace = lane_run(i, name, start, seed, gates, min(MAX_LEN, aim * 1.5))
+        if trace:
+            rank = (secs(trace) < floor, abs(secs(trace) - aim))
+            found.append((rank, start, trace))
+            if not rank[0] and rank[1] <= close:
+                break
+        if a <= b:
+            if trace is None or secs(trace) > aim:
+                a = start + 1                                     # too slow: more balls
+            else:
+                b = start - 1
+    return [x[1:] for x in sorted(found, key=lambda x: x[:2])]
+
+
+def sample_rules(rng, resting=()):
+    """SAMPLE rule names taken evenly from the families, so every try sees a different mix."""
+    decks = [[r[0] for r in rules if r[0] not in resting] for rules in FAMILIES.values()]
+    decks = [rng.sample(d, len(d)) for d in decks]
+    rng.shuffle(decks)
+    out = []
+    while len(out) < SAMPLE and any(decks):
+        out += [d.pop() for d in decks if d]
+    return out[:SAMPLE]
+
+
+def different(items, taken, count):
+    """The first `count` (time, name, trace) items whose families differ from each other and from `taken`."""
+    seen, out = {FAMILY_OF[x[1]] for x in taken}, []
+    for x in items:
+        if len(out) == count:
             break
-    return best
+        if FAMILY_OF[x[1]] not in seen:
+            seen.add(FAMILY_OF[x[1]])
+            out.append(x)
+    return out
 
 
-def similar_lanes(rng, seed):
-    """4 rules from a similar start where 2 or 3 front-runners finish close. Returns ([(rule, start)], k) or None."""
-    base = int(math.exp(rng.uniform(math.log(START_MIN), math.log(START_MAX))))
-    timed = []
-    for name, _, _ in RULES:                                     # all ~100: most explode or crawl
-        t = lane_time(0, name, base, seed, MAX_LEN - 2)
-        if t is not None and t >= MIN_LEN:
-            timed.append((t, name))
-    timed.sort()
-    k = rng.choice([2, 3, 3])
-    best = None
-    for j in range(len(timed) - k + 1):                          # k front-runners in a row...
-        lead = timed[j:j + k]
-        spread = lead[-1][0] - lead[0][0]
-        slow = [x for x in timed[j + k:] if x[0] >= lead[-1][0] + 1.0]   # ...and clearly slower ones after
-        if spread <= CLOSE and len(slow) >= 4 - k and (best is None or spread < best[0]):
-            best = (spread, lead, rng.sample(slow, 4 - k))
-    if not best:
+def never_behind(winner, other):
+    """True if `other` is never ahead of `winner` after the opening scramble, until the winner finishes."""
+    first = round(GRACE / DT)
+    return all(other[min(s, len(other) - 1)] <= winner[s] for s in range(first, len(winner)))
+
+
+def analyse(traces, k):
+    """What kind of race these 4 columns make: (score per matching scheme, info), or None if it's no good."""
+    if any(t is None for t in traces):
         return None
-    _, lead, rest = best
+    order = sorted(range(4), key=lambda i: len(traces[i]))
+    w = order[0]
+    done = [secs(traces[i]) for i in order]
+    gap12, length = done[1] - done[0], done[-1]
+    if length < MIN_LEN or not DEAD_HEAT <= gap12 <= MAX_GAP:
+        return None
+    at = lambda i, s: traces[i][min(s, len(traces[i]) - 1)]
+    leader, changes = None, 0
+    for s in range(29, len(traces[w]) - 1, 30):                  # twice a second: who's in front?
+        now = max(range(4), key=lambda i: at(i, s))
+        if leader is not None and now != leader:
+            changes += 1
+        leader = now
+    half = len(traces[w]) // 2 - 1                                # halfway through the winner's race
+    ranked = sorted(range(4), key=lambda i: at(i, half), reverse=True)
+    half_leader = ranked[0] if at(ranked[0], half) > at(ranked[1], half) else None
+    deficit = at(half_leader, half) - at(w, half) if half_leader is not None else 0.0
+    front = done[k - 1] - done[0]                                # how tight the 2-3 front-runners are
+    base = min(changes, 6) * 1.0 - gap12 * 4.0 - front * 1.5
+    schemes = {}
+    if half_leader not in (None, w) and deficit >= COMEBACK_LEAD:
+        schemes["comeback"] = base + min(deficit, 2.0) * 2.0
+    if all(never_behind(traces[w], traces[i]) for i in order[1:]):
+        schemes["steady"] = base
+    if gap12 <= PHOTO_GAP:
+        schemes["photo"] = base - gap12 * 10.0
+    info = {"length": round(length, 2), "gap12": round(gap12, 3), "front": round(front, 2), "close": k,
+            "lead_changes": changes, "winner": w + 1,
+            "half_leader": None if half_leader is None else half_leader + 1}
+    return schemes, base, info
+
+
+def build_race(rng, seed, gates, scheme, base, window, slow, k):
+    """Shape one set of front-runners into `scheme`.
+    Returns the best race found as (score, spec, info, schemes it matches), or None."""
+    early = lambda x: sum(x[2][:len(x[2]) // 2]) / (len(x[2]) // 2)
+    if scheme == "steady":
+        first = max(window, key=early)                          # a fast starter should win...
+    elif scheme == "comeback":
+        first = min(window, key=early)                          # ...or a late bloomer
+    else:
+        first = rng.choice(window)
+    others = [x for x in window if x is not first]
     cols = list(range(4))
     rng.shuffle(cols)                                           # front-runners anywhere, not always 1 and 2
-    target = sum(t for t, _ in lead) / k
-    spec = [None] * 4
+    target = sum(x[0] for x in window) / k
     lo, hi = int(base * (1 - JITTER)), max(int(base * (1 + JITTER)), int(base * (1 - JITTER)) + 1)
-    for (t, name), col in zip(lead, cols):
-        tuned = tune_start(col, name, seed, target, lo, hi)
-        spec[col] = (name, tuned[0] if tuned else base)
-    for (t, name), col in zip(rest, cols[k:]):
-        spec[col] = (name, base)
-    return spec, k
-
-
-def progress(lane):
-    """How far down a column is, in gates (e.g. 2.4 = past gate 2, 40% through gate 3)."""
-    if lane.gate >= GATES:
-        return float(GATES)
-    return lane.gate + 1 - lane.hp[lane.gate] / GATE_HITS[lane.gate]
-
-
-def score(race_spec, seed, k):
-    """Simulate a race without drawing. Returns (score, info) or None if it's no good."""
-    race = Race(race_spec, seed)
-    leader, changes, step = None, 0, 0
-    while not race.placed:
-        race.step()
-        step += 1
-        if race.t > MAX_LEN:
+    tuned = tune_start(rng, cols[0], first[1], seed, gates, target, lo, hi, close=0.5)
+    if not tuned:
+        return None
+    leads = [(cols[0], first[1], tuned)]                        # (column, rule, [(start, trace)])
+    won = secs(tuned[0][1])
+    photo = scheme == "photo"
+    offsets = [0.08 if photo else rng.uniform(0.15, 0.5), rng.uniform(0.4, 1.4)]
+    for n, (x, col, off) in enumerate(zip(others, cols[1:], offsets)):
+        tuned = tune_start(rng, col, x[1], seed, gates, won + off, lo, hi, floor=won + DEAD_HEAT,
+                           close=0.05 if photo and n == 0 else 0.3)
+        if not tuned:
             return None
-        if step % 30 == 0 and race.winner is None:                # twice a second: who's in front?
-            now = max(race.lanes, key=progress).i
-            if leader is not None and now != leader:
-                changes += 1
-            leader = now
-    order = race.order()
-    length = order[-1].done_at
-    if length < MIN_LEN:
-        return None
-    gap12 = order[1].done_at - order[0].done_at
-    front = order[k - 1].done_at - order[0].done_at              # how tight the 2-3 front-runners are
-    if gap12 > 1.0 or gap12 < 0.03:                              # close, but no dead heat (+0.00s looks odd)
-        return None
-    s = min(changes, 6) * 1.0 - gap12 * 4.0 - front * 1.5
-    return s, {"length": round(length, 2), "gap12": round(gap12, 2), "front": round(front, 2),
-               "close": k, "lead_changes": changes}
-
-
-def find_race(rng, tries):
-    best = None
-    for _ in range(tries):
-        seed = rng.randrange(10**9)
-        found = similar_lanes(rng, seed)
-        if not found:
+        leads.append((col, x[1], tuned))
+    spec, traces = [None] * 4, [None] * 4
+    pool = rng.sample(slow, len(slow))
+    for col in cols[k:]:
+        taken = [(0, name) for _, name, _ in leads] + [(0, s[0]) for s in spec if s]
+        for x in different(pool, taken, 5):                     # this column's own timing differs from column 1's
+            trace = lane_run(col, x[1], base, seed, gates)
+            if trace and secs(trace) > won + 0.5 and (scheme != "steady" or never_behind(leads[0][2][0][1], trace)):
+                spec[col], traces[col] = (x[1], base), trace
+                pool.remove(x)
+                break
+        else:
+            return None
+    best, fallback = None, None                                  # mix and match the starts tried: free
+    for combo in itertools.product(*(found[:VARIANTS] for _, _, found in leads)):
+        for (col, name, _), (start, trace) in zip(leads, combo):
+            spec[col], traces[col] = (name, start), trace
+        r = analyse(traces, k)
+        if not r:
             continue
-        spec, k = found
-        r = score(spec, seed, k)
-        if r and (best is None or r[0] > best[0]):
-            best = (r[0], spec, seed, r[1])
-    return best
+        schemes, plain, info = r
+        if scheme in schemes:
+            if best is None or schemes[scheme] > best[0]:
+                best = (schemes[scheme], list(spec), info, schemes)
+        elif fallback is None or plain > fallback[0]:
+            fallback = (plain, list(spec), info, schemes)
+    return best or fallback
+
+
+def try_race(rng, seed, gates, scheme, resting=()):
+    """One try: 4 rules from 4 families, from a similar start, aimed at `scheme`.
+    Returns (score, spec, info, schemes it matches) for the best build, or None."""
+    base = int(math.exp(rng.uniform(math.log(START_MIN), math.log(START_MAX))))
+    timed = []
+    for name in sample_rules(rng, resting):                              # most explode or crawl
+        trace = lane_run(0, name, base, seed, gates, MAX_LEN - 2)
+        if trace and secs(trace) >= MIN_LEN:
+            timed.append((secs(trace), name, trace))
+    timed.sort(key=lambda x: x[0])
+    k = rng.choice([2, 3, 3])
+    windows = []
+    for j in range(len(timed) - k + 1):                          # k front-runners close together...
+        lead = different(timed[j:], [], k)
+        if len(lead) < k or lead[-1][0] - lead[0][0] > CLOSE:
+            continue
+        slow = [x for x in timed if x[0] >= lead[-1][0] + 1.0    # ...and clearly slower ones after
+                and FAMILY_OF[x[1]] not in {FAMILY_OF[y[1]] for y in lead}]
+        if len(different(slow, [], 4 - k)) == 4 - k:
+            windows.append((lead[-1][0] - lead[0][0], j, lead, slow))
+    windows.sort(key=lambda x: x[:2])
+    fallback = None
+    tight = windows[:10]
+    for _, _, lead, slow in rng.sample(tight, min(BUILDS, len(tight))):
+        r = build_race(rng, seed, gates, scheme, base, lead, slow, k)
+        if not r:
+            continue
+        if scheme in r[3]:
+            return r
+        if fallback is None or r[0] > fallback[0]:
+            fallback = r
+    return fallback
+
+
+def find_race(rng, tries, scheme, history=(), today=None):
+    """Best race for `scheme` over `tries` tries. With no match yet it keeps looking up to 3 times as long,
+    then settles for the best other race, so a daily run doesn't come up short.
+    Returns (spec, seed, gates, scheme the race really is, info) or None."""
+    today = today or date.today()
+    resting = resting_rules(history, today)
+    best, other = None, None
+    for n in range(tries * 3):
+        if n >= tries and best:
+            break
+        seed = rng.randrange(10**9)
+        gates = fresh_gates(rng, history, today)
+        r = try_race(rng, seed, gates, scheme, resting)
+        if not r:
+            continue
+        sc, spec, info, schemes = r
+        label = scheme if scheme in schemes else next(iter(schemes), "open")
+        if not fresh_rules(spec, label, history, today):
+            continue
+        if scheme in schemes:
+            if best is None or sc > best[0]:
+                best = (sc, spec, seed, gates, label, info)
+        elif other is None or sc > other[0]:
+            other = (sc, spec, seed, gates, label, info)
+    found = best or other
+    return found[1:] if found else None
 
 
 def metadata(spec, rng):
@@ -177,25 +375,38 @@ def main():
     ap.add_argument("--count", type=int, default=3, help="videos to make (default 3)")
     ap.add_argument("--tries", type=int, default=12, help="random rule sets to try per video (default 12)")
     ap.add_argument("--seed", type=int, help="make the batch repeatable")
+    ap.add_argument("--scheme", choices=SCHEMES, help="make every video this kind of race (default: spread them)")
+    ap.add_argument("--out", default=QUEUE, help="folder for the videos (default queue/, which gets posted)")
     args = ap.parse_args()
     rng = random.Random(args.seed)
-    os.makedirs(QUEUE, exist_ok=True)
+    os.makedirs(args.out, exist_ok=True)
+    today = date.today()
+    in_queue = os.path.abspath(args.out) == os.path.abspath(QUEUE)
+    history_path = HISTORY if in_queue else os.path.join(args.out, "variety_history.json")   # tests keep their own
+    history = load_history(history_path, today)
+    order = rng.sample(SCHEMES, len(SCHEMES))
     for n in range(args.count):
-        found = find_race(rng, args.tries)
+        want = args.scheme or order[n % len(order)]
+        found = find_race(rng, args.tries, want, history, today)
         if not found:
-            print(f"video {n + 1}: no good race in {args.tries} tries, skipping")
+            print(f"video {n + 1}: no good race in {args.tries * 3} tries, skipping")
             continue
-        sc, spec, seed, info = found
-        stem = os.path.join(QUEUE, datetime.now().strftime("short_%Y-%m-%d_%H%M%S") + f"_{n + 1}")
-        race = Race(spec, seed)
+        spec, seed, gates, scheme, info = found
+        if scheme != want:
+            print(f"video {n + 1}: no {want} race found, using a {scheme} one")
+        stem = os.path.join(args.out, datetime.now().strftime("short_%Y-%m-%d_%H%M%S") + f"_{n + 1}")
+        race = Race(spec, seed, gates, scheme)
         with open(stem + ".json", "w", encoding="utf-8") as f:
             json.dump(race.to_dict(), f, indent=2)
-        print(f"video {n + 1}: {' / '.join(f'{a} ({b:,})' for a, b in spec)}  {info}")
+        print(f"video {n + 1} [{scheme}]: {' / '.join(f'{a} ({b:,})' for a, b in spec)}  {info}")
+        print("  gates: " + ", ".join(g["type"] for g in gates))
         gate_video.render(stem + ".json")
         meta = metadata(spec, rng)
-        meta["race"] = info
+        meta["race"] = {"scheme": scheme, **info}
         with open(stem + ".meta.json", "w", encoding="utf-8") as f:
             json.dump(meta, f, indent=2)
+        history.append(record(today, scheme, spec, gates))
+        save_history(history_path, history)
         print(f"  title: {meta['title']}")
 
 

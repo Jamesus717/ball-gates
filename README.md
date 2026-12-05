@@ -21,7 +21,7 @@ Tkinter comes with Python on Windows.
 | Space / R | Restart |
 | Esc | Quit |
 
-The race is a 9:16 frame, scaled to fit your screen. Pick each column's rule (about 100 in `gate_rules.py`) and its START BALLS in the panel on the right.
+The race is a 9:16 frame, scaled to fit your screen. Pick each column's rule (about 160 in `gate_rules.py`) and its START BALLS in the panel on the right.
 
 ## Automation (no clicking, no AI)
 
@@ -33,7 +33,20 @@ python upload.py                 # upload queue/ to YouTube as private, move to 
 
 `run_daily.bat` does both. Point Windows Task Scheduler at it to run every day. `uploaded/uploads.csv` lists every video with its link.
 
-`batch.py` tunes each column's starting balls so all four finish together, tries 12 rule sets per video and keeps the one with the closest finish and the most lead changes, 15 to 50 seconds long. Titles come from templates in `batch.py`.
+`batch.py` gives each video a race scheme and its own gates (see below), tries 12 rule sets per video (up to 36 if none fits the scheme) and keeps the most exciting match, 15 to 50 seconds long. Titles come from templates in `batch.py`. `--out FOLDER` renders somewhere other than `queue/` (use it for tests: everything in `queue/` gets posted), `--scheme comeback|steady|photo` forces one kind of race.
+
+### Race variety
+| Scheme | What happens |
+|---|---|
+| `comeback` | Whoever leads halfway through the winner's race does not win |
+| `steady` | One column is never behind, from 2 s after the drop to the finish |
+| `photo` | 1st and 2nd are 0.03 to 0.15 s apart |
+
+- 3 videos get one of each. If no match turns up the best other race is used (and saved with the scheme it really is, or `open`).
+- **Gates:** 2 to 4 gates per race are special, the same in all columns: **tough** (1.7x the hits), **weak** (half), **bouncy** (slower), **rapid** (faster), **narrow** (only the middle of the column counts). Settings in `GATE_TYPES` in `gate_sim.py`.
+- **Rules** are grouped into look-alike families in `gate_rules.py`; the 4 columns always come from 4 different families.
+- **Fresh every day:** `posted/variety_history.json` remembers a week of races. No gate layout and no scheme + families mix repeats within 7 days, rules used in the last 2 days sit out, and one day's videos differ in special gates and share at most 2 families. Runs with `--out` keep their own history in that folder.
+- The race JSON saves seed, rules, starts, gates and scheme, so `gate_video.py` re-renders it exactly. Older JSON without gates plays with normal gates.
 
 ### YouTube setup (once)
 
@@ -70,4 +83,4 @@ python upload.py                 # upload queue/ to YouTube as private, move to 
 
 ## The video
 - Opens with the hook: big **1 2 3 4** badges, "PICK 1, 2, 3 OR 4!" and a **3-2-1 countdown** (3 s, `INTRO` in `gate_video.py`), then the balls drop.
-- Every column starts with about the same number of balls (40-600, front-runners within 10%). 2 or 3 front-runners finish close; the rest are clearly slower.
+- Every column starts with about the same number of balls (40-600, front-runners within 10%). 2 or 3 front-runners are tuned to finish close; the rest are slower.

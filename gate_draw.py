@@ -10,13 +10,15 @@ import random
 
 from PIL import Image, ImageDraw, ImageFont
 
-from gate_sim import BALL_R, BOTTOM, GATE_H, GATE_HITS, GATES, H, PAD, SPAN, TOP, W, DT, column_x, fmt, short
+from gate_sim import BALL_R, BOTTOM, GATE_H, GATES, H, PAD, SPAN, TOP, W, DT, column_x, fmt, short
 
 COLOURS = ["#ff5c7a", "#3ec5ff", "#5cf2a4", "#ffcf4a"]
 BG_TOP, BG_BOT = "#0b0f1a", "#161226"
 PANEL, TRACK, TEXT, DIM = "#121a26", "#1d2736", "#eef2f7", "#6b7a8f"
 MEDALS = ["#ffd54a", "#d7dde5", "#e0915a", "#7d8a9c"]
 PLACES = ["1st", "2nd", "3rd", "4th"]
+GATE_TAGS = {"tough": ("TOUGH", "#ff9d5c"), "weak": ("WEAK", "#9fb4cc"), "bouncy": ("BOUNCY", "#8dff6a"),
+             "rapid": ("RAPID", "#d59bff"), "narrow": ("NARROW", "#ffe066")}
 TITLE = "WHICH NUMBER WINS?"
 PICK = "PICK 1, 2, 3 OR 4!"
 
@@ -184,20 +186,31 @@ def draw_frame(base, race, looks):
             d.rectangle([x0 + 20 + p * pw + 3, 522, x0 + 20 + (p + 1) * pw - 3, 530], fill=c if p < ln.gate else TRACK)
         # gates still standing
         for g in range(ln.gate, GATES):
-            gy = lk.gate_y[g]
+            gy, gate = lk.gate_y[g], ln.gates[g]
             d.rectangle([x0 + 4, gy, x1 - 4, gy + GATE_H], fill=TRACK)
-            frac = ln.hp[g] / GATE_HITS[g]
-            half = (cw - 8) / 2 * frac
+            frac = ln.hp[g] / gate["hits"]
+            full = min((cw - 8) / 2, cw / 2 * gate["width"])         # narrow gates: only the middle counts
+            half = full * frac
             if half > 0.5:
                 d.rectangle([cx - half, gy, cx + half, gy + GATE_H], fill=blend("#ffffff", c, 0.3 + 0.7 * frac))
+            if gate["width"] < 1:                                    # dead zones either side of the target
+                for a, b in ((x0 + 4, cx - full), (cx + full, x1 - 4)):
+                    d.rectangle([a, gy, b, gy + GATE_H], fill="#3a4557")
+                    for sx in range(int(a) + 4, int(b) - 8, 12):
+                        d.line([sx, gy + GATE_H - 2, sx + 8, gy + 2], fill=PANEL, width=3)
+                for sx in (cx - full, cx + full):
+                    d.rectangle([sx - 3, gy - 5, sx + 3, gy + GATE_H + 5], fill=GATE_TAGS["narrow"][1])
+            if gate["type"] in GATE_TAGS:                            # coloured edge so the type shows at a glance
+                d.rectangle([x0 + 4, gy + GATE_H + 1, x1 - 4, gy + GATE_H + 4], fill=GATE_TAGS[gate["type"]][1])
         for b in ln.balls:
             d.ellipse([b.x - BALL_R, b.y - BALL_R, b.x + BALL_R, b.y + BALL_R], fill=lk.shade(b.shade))
         for g in range(ln.gate, GATES):                            # labels on top of the balls
-            gy = lk.gate_y[g]
-            frac = ln.hp[g] / GATE_HITS[g]
-            d.text((x0 + 10, gy - 16), f"GATE {g + 1}", font=font("segoeuib.ttf", 17), fill=DIM, anchor="lm",
+            gy, gate = lk.gate_y[g], ln.gates[g]
+            frac = ln.hp[g] / gate["hits"]
+            tag, tag_colour = GATE_TAGS.get(gate["type"], (f"GATE {g + 1}", DIM))
+            d.text((x0 + 10, gy - 16), tag, font=font("segoeuib.ttf", 17), fill=tag_colour, anchor="lm",
                    stroke_width=3, stroke_fill=PANEL)
-            hp = f"{short(ln.hp[g])}/{short(GATE_HITS[g])}" if g == ln.gate and frac < 1 else short(GATE_HITS[g])
+            hp = f"{short(ln.hp[g])}/{short(gate['hits'])}" if g == ln.gate and frac < 1 else short(gate["hits"])
             d.text((x1 - 10, gy - 16), hp, font=font("consolab.ttf", 20), fill=TEXT, anchor="rm",
                    stroke_width=3, stroke_fill=PANEL)
         for s in lk.sparks:

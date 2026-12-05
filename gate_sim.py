@@ -13,6 +13,18 @@ from gate_rules import RULES
 W, H = 1080, 1920    # 9:16, YouTube Shorts size
 GATE_HITS = [10, 100, 250, 1000, 25000, 100000]   # hits to break each gate, top to bottom
 GATES = len(GATE_HITS)
+# Gate variations, shared by all 4 columns so the race stays fair. A race saves its gates in its JSON.
+#   hits:   hits needed, times the normal number
+#   bounce: bounce speed off the gate. Higher bounce = longer in the air = fewer hits = slower
+#   width:  share of the column that counts. Balls landing outside the target bounce but do no damage
+GATE_TYPES = {
+    "normal": {"hits": 1.0, "bounce": 1.0, "width": 1.0},
+    "tough":  {"hits": 1.7, "bounce": 1.0, "width": 1.0},
+    "weak":   {"hits": 0.5, "bounce": 1.0, "width": 1.0},
+    "bouncy": {"hits": 1.0, "bounce": 1.22, "width": 1.0},
+    "rapid":  {"hits": 1.0, "bounce": 0.72, "width": 1.0},
+    "narrow": {"hits": 1.0, "bounce": 1.0, "width": 0.55},
+}
 MAX_VISIBLE = 80     # balls drawn per column (the real count can be huge). Lower = smoother; doesn't change who wins
 BALL_R = 7
 DT = 1 / 60          # physics step (also the video frame time)
@@ -54,6 +66,24 @@ def apply_rule(rule, n, k):
     return max(1, min(v, CAP))
 
 
+def make_gate(g, kind="normal"):
+    """Settings for gate g (0 = top) of a given GATE_TYPES kind."""
+    t = GATE_TYPES[kind]
+    return {"type": kind, "hits": max(1, round(GATE_HITS[g] * t["hits"])), "bounce": t["bounce"], "width": t["width"]}
+
+
+NORMAL_GATES = [make_gate(g) for g in range(GATES)]
+
+
+def random_gates(rng):
+    """2 to 4 of the gates below the first one get a special type."""
+    kinds = ["normal"] * GATES
+    special = [k for k in GATE_TYPES if k != "normal"]
+    for g in rng.sample(range(1, GATES), rng.randint(2, 4)):
+        kinds[g] = rng.choice(special)
+    return [make_gate(g, k) for g, k in enumerate(kinds)]
+
+
 def column_x(i):
     cw = (W - PAD * 5) / 4
     x0 = PAD + i * (cw + PAD)
@@ -67,8 +97,9 @@ class Ball:
 class Lane:
     """One column: its balls, gates and count."""
 
-    def __init__(self, i, rule_name, start, seed):
+    def __init__(self, i, rule_name, start, seed, gates=None):
         self.i, self.name, self.start, self.seed = i, rule_name, start, seed
+        self.gates = gates or NORMAL_GATES
         self.rule = RULE_BY_NAME[rule_name][2]
         self.x0, self.x1 = column_x(i)
         self.cx = (self.x0 + self.x1) / 2
@@ -77,7 +108,7 @@ class Lane:
         self.k = k = SPAN / 96.57                                # old layout -> this one (sideways speeds)
         self.rng = random.Random(f"{seed}-{i}")
         self.count = start
-        self.hp = [float(h) for h in GATE_HITS]
+        self.hp = [float(g["hits"]) for g in self.gates]
         self.gate = 0                      # index of the first closed gate
         self.done_at = None
         self.balls, self.removed = [], []  # removed: balls the renderer should delete
@@ -99,6 +130,9 @@ class Lane:
         floor = self.gate_y[self.gate] if self.gate < GATES else BOTTOM - 1
         lo, hi = self.x0 + BALL_R + 3, self.x1 - BALL_R - 3
         hits = 0
+        gate = self.gates[self.gate] if self.gate < GATES else None
+        bounce = self.bounce_v * gate["bounce"] if gate else 0.0
+        target = (self.x1 - self.x0) / 2 * gate["width"] if gate else 0.0   # hits count this far from the middle
         for b in self.balls:
             b.vy += GRAVITY * DT
             b.x += b.vx * DT
@@ -113,9 +147,10 @@ class Lane:
                 b.y = floor - BALL_R
                 if self.gate < GATES:
                     # keep them bouncing: every landing is a hit on the gate
-                    b.vy = -self.bounce_v * r.uniform(0.6, 1.0)
+                    b.vy = -bounce * r.uniform(0.6, 1.0)
                     b.vx = max(-300 * self.k, min(300 * self.k, b.vx + r.uniform(-120, 120) * self.k))
-                    hits += 1
+                    if gate["width"] >= 1 or abs(b.x - self.cx) <= target:
+                        hits += 1
                 else:
                     b.vy = -b.vy * 0.45 if abs(b.vy) > 60 else 0
                     b.vx *= 0.9
@@ -131,6 +166,12 @@ class Lane:
             self.hp[g] = max(0.0, self.hp[g] - hits * weight)
             if self.hp[g] <= 0:
                 self.break_gate(t, events)
+
+    def progress(self):
+        """How far down this column is, in gates (e.g. 2.4 = past gate 2, 40% through gate 3)."""
+        if self.gate >= GATES:
+            return float(GATES)
+        return self.gate + 1 - self.hp[self.gate] / self.gates[self.gate]["hits"]
 
     def break_gate(self, t, events):
         g = self.gate
@@ -152,11 +193,14 @@ class Lane:
 
 
 class Race:
-    def __init__(self, lanes, seed=None):
-        """lanes: [(rule name, starting balls)] x 4."""
+    def __init__(self, lanes, seed=None, gates=None, scheme=None):
+        """lanes: [(rule name, starting balls)] x 4. gates: settings per gate (None = normal gates).
+        scheme: the kind of race batch.py picked; only carried along into the JSON."""
         self.seed = seed if seed is not None else random.randrange(10**9)
         self.spec = [(n, int(s)) for n, s in lanes]
-        self.lanes = [Lane(i, n, s, self.seed) for i, (n, s) in enumerate(self.spec)]
+        self.gates = [dict(g) for g in (gates or NORMAL_GATES)]
+        self.scheme = scheme
+        self.lanes = [Lane(i, n, s, self.seed, self.gates) for i, (n, s) in enumerate(self.spec)]
         self.t = 0.0
         self.steps = 0
         self.placed = False
@@ -180,7 +224,10 @@ class Race:
         return sorted(self.lanes, key=lambda l: l.done_at)
 
     def to_dict(self):
-        d = {"seed": self.seed, "lanes": [{"rule": n, "start": s} for n, s in self.spec]}
+        d = {"seed": self.seed, "lanes": [{"rule": n, "start": s} for n, s in self.spec],
+             "gates": self.gates}
+        if self.scheme:
+            d["scheme"] = self.scheme
         if self.placed:
             d["results"] = [{"place": p + 1, "rule": l.name, "time": round(l.done_at, 3)}
                             for p, l in enumerate(self.order())]
@@ -188,4 +235,4 @@ class Race:
 
     @classmethod
     def from_dict(cls, d):
-        return cls([(l["rule"], l["start"]) for l in d["lanes"]], d["seed"])
+        return cls([(l["rule"], l["start"]) for l in d["lanes"]], d["seed"], d.get("gates"), d.get("scheme"))
