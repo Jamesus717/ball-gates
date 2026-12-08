@@ -14,7 +14,7 @@ import time
 import wave
 
 RATE = 22050
-VERSION = 1   # bump after changing a sound so the cached files are rebuilt
+VERSION = 2   # bump after changing a sound so the cached files are rebuilt
 FOLDER = os.path.join(tempfile.gettempdir(), f"ball_gates_sounds_v{VERSION}")
 
 # pentatonic notes so everything sounds fine together
@@ -72,7 +72,7 @@ def save(name, samples):
     return path
 
 
-NAMES = [f"tick{c}" for c in range(4)] + [f"break{g}" for g in range(6)] + ["finish", "podium", "go", "count"]
+NAMES = [f"tick{c}" for c in range(4)] + [f"break{g}" for g in range(6)] + ["finish", "podium", "go", "count", "lead"]
 
 
 def build():
@@ -107,11 +107,15 @@ def build():
                                  offsets=[0, 0.12]))
     # countdown beep (3, 2, 1)
     files["count"] = save("count", tone(PENTA[3], 0.22, vol=0.4, decay=9, harmonics=(1.0, 0.4, 0.15)))
+    # lead change: short rising swoosh + blip
+    files["lead"] = save("lead", mix(noise(0.18, vol=0.22, decay=14, lowpass=0.2),
+                                     tone(PENTA[4], 0.18, vol=0.28, decay=14, slide=0.5),
+                                     tone(PENTA[9], 0.16, vol=0.22, decay=16), offsets=[0, 0, 0.08]))
     return files
 
 
 # ---- playback -------------------------------------------------------------
-VOICES = {"tick": 6, "break": 3, "finish": 3, "podium": 1, "go": 1, "count": 1}
+VOICES = {"tick": 6, "break": 3, "finish": 3, "podium": 1, "go": 1, "count": 1, "lead": 1}
 
 
 class Sounds:

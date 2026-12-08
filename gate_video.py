@@ -26,6 +26,10 @@ TAIL = 3.5            # seconds to keep filming after the placings appear
 MAX_SECONDS = 600     # give up on races longer than this
 INTRO = 3.0           # seconds of "pick 1, 2, 3 or 4" + 3-2-1 countdown before the drop
 VOLUME = 0.8
+SLOW_GAP = 0.6        # 1st and 2nd finishing closer than this get a slow-mo finish
+SLOW_BEFORE = 1.2     # race seconds of slow-mo before the first finish...
+SLOW_AFTER = 0.3      # ...and after the second
+PHOTO = 0.2           # gaps up to this are called a photo finish on screen
 
 
 def load_wav(path):
@@ -53,9 +57,31 @@ def mix_audio(sound_events, seconds, out_path):
         w.writeframes(pcm.tobytes())
 
 
+def finish_times(data):
+    """Race seconds of the first two finishes. Races are deterministic, so a quick headless run
+    tells us in advance (or the saved results do)."""
+    if "results" in data:
+        return sorted(r["time"] for r in data["results"])[:2]
+    race = Race.from_dict(data)
+    while not race.placed and race.t < MAX_SECONDS:
+        race.step()
+    return sorted(l.done_at for l in race.lanes if l.done_at is not None)[:2]
+
+
+def slow_window(data):
+    """(start, end, label) in race seconds for the slow-mo finish, or None if the finish isn't close."""
+    times = finish_times(data)
+    if len(times) < 2 or times[1] - times[0] > SLOW_GAP:
+        return None
+    label = "PHOTO FINISH!" if times[1] - times[0] <= PHOTO else "SLOW MO"
+    return times[0] - SLOW_BEFORE, times[1] + SLOW_AFTER, label
+
+
 def render(json_path, intro=INTRO):
     with open(json_path, encoding="utf-8") as f:
-        race = Race.from_dict(json.load(f))
+        data = json.load(f)
+    race = Race.from_dict(data)
+    slow = slow_window(data)
     mp4 = json_path[:-5] + ".mp4"
     tmp_video, tmp_audio = mp4 + ".video.mp4", mp4 + ".audio.wav"
     show = Show(race, intro)
@@ -69,8 +95,13 @@ def render(json_path, intro=INTRO):
     frames, end_frame = 0, None
     try:
         while True:
-            enc.stdin.write(show.frame().tobytes())
+            show.slow = slow[2] if slow and slow[0] <= race.t <= slow[1] else None
+            img = show.frame().tobytes()
+            enc.stdin.write(img)
             frames += 1
+            if show.slow:                                        # half speed: every frame shown twice
+                enc.stdin.write(img)
+                frames += 1
             if end_frame is not None and frames >= end_frame:
                 break
             if race.t > MAX_SECONDS:
