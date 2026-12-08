@@ -4,9 +4,9 @@ One renderer for both the live game (gates.py, scaled down to fit the screen)
 and the MP4 (gate_video.py, full size), so they always look the same.
 Change the look here.
 
-Two themes (THEMES): "dark" (the original look) and "light". A race's JSON says which one
-it uses ("theme"), so a re-render looks the same. 1v1 races (gate_duels.py) have 2 wide
-columns and their own title card.
+Themes (THEMES): "dark" (the original look), "light", and three trial looks: "sunset",
+"neon" and "candy". A race's JSON says which one it uses ("theme"), so a re-render looks the
+same. 1v1 races (gate_duels.py) have 2 wide columns and their own title card.
 """
 import math
 import os
@@ -39,6 +39,40 @@ THEMES = {
         "badge_text": "#ffffff", "badge_ring": "#ffffff", "ball_white": 0.22, "rim": 0.35,
         "spark": None, "flash": "#141a2b", "crack": "#3a4152", "gate_min": 0.45, "text_dark": 0.28,
         "tags": {"tough": "#e8671a", "weak": "#5a6f8c", "bouncy": "#3aa312", "rapid": "#9a4ddb", "narrow": "#d4a000"},
+    },
+    # 3 more looks for the colour-scheme trial (themes.json says which ones run when)
+    "sunset": {     # warm gradient: dusk purple into ember orange, plum cards
+        "bg_top": "#2a1047", "bg_bot": "#c2452d", "panel": "#26112e", "track": "#3d2340",
+        "text": "#fff1de", "dim": "#c79a9a", "ink": "#1a0a1f", "grid": "#2f1838", "dead": "#5a3a55",
+        "colours": ["#ff5470", "#ffc93c", "#34d8c8", "#c08bff"],
+        "medals": ["#ffcc33", "#e6dce6", "#f09858", "#a58a9e"],
+        "glow": "#ff8a3d", "haze": "screen", "stars": False, "shadow": False,
+        "veil": (26, 10, 31, 180), "up": "#34d8c8", "down": "#ff6b6b", "hook": "#ffc93c",
+        "badge_text": "#1a0a1f", "badge_ring": "#fff1de", "ball_white": 0.38, "rim": 0.25,
+        "spark": "#fff1de", "flash": "#fff1de", "crack": "#1a0a1f", "gate_min": 0.3, "text_dark": 0.0,
+        "tags": {"tough": "#ff9248", "weak": "#c7a5b8", "bouncy": "#9dff6a", "rapid": "#e09bff", "narrow": "#ffe066"},
+    },
+    "neon": {       # neon tubes on deep navy
+        "bg_top": "#03061a", "bg_bot": "#0b1446", "panel": "#070c2b", "track": "#141d4a",
+        "text": "#f2f6ff", "dim": "#7f8bc4", "ink": "#03061a", "grid": "#0d1438", "dead": "#2a3468",
+        "colours": ["#ff2fd2", "#00eaff", "#b4ff1f", "#ff9a1f"],
+        "medals": ["#ffe23d", "#dfe6ff", "#ff9e5e", "#8a94c4"],
+        "glow": "#ff2fd2", "haze": "screen", "stars": True, "shadow": False,
+        "veil": (3, 6, 26, 180), "up": "#b4ff1f", "down": "#ff4d6d", "hook": "#00eaff",
+        "badge_text": "#03061a", "badge_ring": "#f2f6ff", "ball_white": 0.45, "rim": 0.2,
+        "spark": "#ffffff", "flash": "#ffffff", "crack": "#03061a", "gate_min": 0.3, "text_dark": 0.0,
+        "tags": {"tough": "#ff8a3d", "weak": "#8fa0e0", "bouncy": "#b4ff1f", "rapid": "#c77dff", "narrow": "#ffe23d"},
+    },
+    "candy": {      # pastel candy: pink to sky background, white cards, sweet but strong ball colours
+        "bg_top": "#ffd9ec", "bg_bot": "#d6ecff", "panel": "#fffbfe", "track": "#f0e4f0",
+        "text": "#3a2147", "dim": "#7c6688", "ink": "#ffffff", "grid": "#f8f0f8", "dead": "#dccbdc",
+        "colours": ["#ff4f9a", "#7a5cff", "#14b894", "#ff9a1a"],
+        "medals": ["#a87400", "#5f6278", "#a8571c", "#6f6b80"],
+        "glow": "#ffb3d6", "haze": "multiply", "stars": False, "shadow": True, "shadow_col": "#9a6a9a",
+        "veil": (255, 250, 253, 205), "up": "#0a9a72", "down": "#e0336a", "hook": "#c41c70",
+        "badge_text": "#ffffff", "badge_ring": "#ffffff", "ball_white": 0.24, "rim": 0.35,
+        "spark": None, "flash": "#3a2147", "crack": "#4a3352", "gate_min": 0.45, "text_dark": 0.3,
+        "tags": {"tough": "#e8671a", "weak": "#7a6a90", "bouncy": "#3aa312", "rapid": "#9a4ddb", "narrow": "#c99a00"},
     },
 }
 TAG_NAMES = {"tough": "TOUGH", "weak": "WEAK", "bouncy": "BOUNCY", "rapid": "RAPID", "narrow": "NARROW"}
@@ -344,7 +378,7 @@ def make_base(race, th):
             sd.rectangle([x0 + 4, CARD_TOP + 10, x1 + 4, TOP - 4], fill=70)
             sd.rectangle([x0 + 4, TOP + 10, x1 + 4, BOTTOM + 10], fill=70)
         sh = sh.filter(ImageFilter.GaussianBlur(14))
-        img.paste(Image.new("RGB", (W, H), "#5a6a8a"), (0, 0), sh)
+        img.paste(Image.new("RGB", (W, H), th.get("shadow_col", "#5a6a8a")), (0, 0), sh)
     d = ImageDraw.Draw(img)
     if th["stars"]:
         stars = random.Random(race.seed ^ 0x5EED)
@@ -580,7 +614,7 @@ class Show:
         """intro: seconds of 'pick a number' (or the 1v1 title card) + countdown before the balls drop (0 = straight in).
         theme: 'dark' or 'light' (default: the race's own, else dark). beeps: countdown beeps (off under a voice-over)."""
         self.race = race
-        self.th = THEMES[theme or race.extra.get("theme") or "dark"]
+        self.th = THEMES.get(theme or race.extra.get("theme") or "dark", THEMES["dark"])
         self.intro_frames = round(intro / DT)
         self.beeps = beeps
         self.f = 0

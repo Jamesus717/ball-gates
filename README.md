@@ -64,7 +64,7 @@ python upload.py                 # upload queue/ to YouTube as private, move to 
 - **Drafts by default**: approve them in Buffer. `--queue` schedules each video at the next free slot (12:00, 17:00, 20:00 local; change with `--slots`), the same time on every channel. `--dry-run` to check first.
 - Needs `BUFFER_API_KEY=...` in `.env` (gitignored). The key needs the `assets:write` and `assets:read` scopes.
 - Buffer free plan: 3 channels, 10 scheduled posts per channel at a time (drafts don't count).
-- Done videos move to `posted/`, logged in `posted/posts.csv` (also how it knows which slots are taken). `run_daily.bat` runs `batch.py --count 3` then `buffer_post.py --queue`, every day at 09:00 from Task Scheduler.
+- Done videos move to `posted/`, logged in `posted/posts.csv` (also how it knows which slots are taken). `run_daily.bat` runs `batch.py --count 3`, `batch.py --count 1 --format duel`, then `buffer_post.py --queue` (slots 12:00, 15:00, 17:00, 20:00), every day at 09:00 from Task Scheduler.
 
 ## Files
 
@@ -80,6 +80,7 @@ python upload.py                 # upload queue/ to YouTube as private, move to 
 | `gate_voice.py` | Spoken 1v1 title card (edge-tts if installed, else the Windows voices, else silent) |
 | `races/` | Saved races (small JSON: rules, start balls, seed) |
 | `batch.py` | Finds exciting races, renders them, writes titles into `queue/` |
+| `themes.json` | Which colour themes the daily videos use, and when (trials) |
 | `upload.py` | Uploads `queue/` to YouTube, moves done videos to `uploaded/` |
 | `run_daily.bat` | batch + upload, for Task Scheduler |
 
@@ -92,12 +93,14 @@ python upload.py                 # upload queue/ to YouTube as private, move to 
 - **Slow-mo** finishes run at half speed with a real in-between frame for every physics step (no doubled frames), so they stay a smooth 60 fps.
 - **Finish**: once everyone has a place the other columns fade back and a "#3 WINS! Did you pick it?" card pops up.
 
-## Dark / light A/B test
-- `gate_draw.THEMES` has two looks: `dark` (the original) and `light` (bright background, darker, stronger lane colours).
-- `batch.py` gives each video whichever theme last week's videos used less (coin flip on a tie), so it stays 50/50 over days. `--theme dark|light` forces one.
+## Theme A/B tests
+- `gate_draw.THEMES` has five looks: `dark` (the original), `light` (bright background, darker, stronger lane colours), and three trial looks: `sunset` (dusk purple into ember orange, plum cards), `neon` (neon tubes on deep navy) and `candy` (pastel pink-to-sky background, white cards).
+- **`themes.json`** says which looks run when. Normally (`"default"`) each video gets whichever theme last week's videos used less (coin flip on a tie), so dark/light stays 50/50 over days.
+- A `"trials"` entry runs its themes in a fixed rotation between two dates instead. The current one runs sunset / neon / candy from 2026-12-09 to 2026-12-15: each day starts one theme further on and the day's videos (3 classic, then the duel) step through the list, so every slot and both formats see each theme about equally (28 posts: 10 / 9 / 9; every classic slot and the duel get each theme 2 or 3 times). After the last date it goes back to the default with no code change. To run another trial, add an entry; to stop one early, delete it.
+- A missing or broken `themes.json`, or an unknown theme name in it, falls back to dark/light and never stops the daily run. `--theme NAME` forces one look.
 - The theme is saved in the race JSON (re-renders match), in `.meta.json` under `"race"`, in the variety history and in **`posted/themes.csv`** (one line per video: made, video file, format, theme, scheme, title). The video file name matches `posted/posts.csv`, so views can be compared per theme.
 
-## 1v1 maths races (not in the daily run yet)
+## 1v1 maths races (one a day in the daily run)
 ```
 python batch.py --count 2 --format duel --out C:\temp\duels
 ```

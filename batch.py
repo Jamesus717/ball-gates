@@ -26,13 +26,15 @@ tags. upload.py or buffer_post.py then posts everything in queue/.
 The video opens with "pick 1, 2, 3 or 4" and a 3-2-1 countdown (gate_video.py).
 No AI anywhere: titles come from the templates below.
 
-Theme A/B test: half the videos are dark, half light (gate_draw.THEMES). Each video takes whichever
-theme the last week's videos used less (a coin flip on a tie), so it stays 50/50 across days, not
-just within a run. The theme goes into the race JSON, the .meta.json ("race": {"theme": ...}), the
-history and THEMES_LOG (posted/themes.csv: one line per video), so views can be compared later.
+Theme A/B test: themes.json picks the looks (gate_draw.THEMES). By default half the videos are dark,
+half light: each takes whichever theme the last week's videos used less (a coin flip on a tie), so
+it stays 50/50 across days, not just within a run. A trial in themes.json (e.g. sunset / neon /
+candy for one week) replaces that with a fixed rotation over its dates, even across slots and
+formats. The theme goes into the race JSON, the .meta.json ("race": {"theme": ...}), the history
+and THEMES_LOG (posted/themes.csv: one line per video), so views can be compared later.
 
 --format duel makes 1v1 maths races instead ("Factorial Ball vs 20 Fibonacci Balls", gate_duels.py),
-with a spoken title card (gate_voice.py). The daily run doesn't use it.
+with a spoken title card (gate_voice.py). The daily run makes one a day.
 """
 import argparse
 import itertools
@@ -46,6 +48,7 @@ import csv
 
 import gate_duels
 import gate_video
+from gate_draw import THEMES as LOOKS
 from gate_rules import FAMILIES, FAMILY_OF
 from gate_sim import DT, Lane, Race, random_gates
 
@@ -53,7 +56,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 QUEUE = os.path.join(HERE, "queue")
 HISTORY = os.path.join(HERE, "posted", "variety_history.json")
 THEMES_LOG = os.path.join(HERE, "posted", "themes.csv")
-THEMES = ("dark", "light")
+THEMES_CONFIG = os.path.join(HERE, "themes.json")
+DEFAULT_THEMES = ("dark", "light")
 FORMATS = ("classic", "duel")
 KEEP_DAYS = 7                    # no repeat of a gate layout or scheme + families within this many days
 REST_DAYS = 2                    # rules sit out this many days after being used
@@ -145,13 +149,49 @@ def record(day, scheme, spec, gates, theme=None, fmt="classic"):
             "theme": theme, "format": fmt}
 
 
-def pick_theme(rng, history):
-    """The theme last week's videos used less; a coin flip on a tie. Old entries without one don't count."""
+def load_theme_plan(today, path=THEMES_CONFIG):
+    """(themes, trial start) for today from themes.json: a trial's themes and its first day when
+    one covers today, else the default themes and None. A missing or broken file, or unknown theme
+    names, fall back to dark/light: it must never stop the daily run."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            cfg = json.load(f)
+    except FileNotFoundError:
+        return DEFAULT_THEMES, None
+    except (OSError, ValueError) as e:
+        print(f"themes.json unreadable, using dark/light: {e}")
+        return DEFAULT_THEMES, None
+    def known(names):
+        return isinstance(names, list) and names and all(n in LOOKS for n in names)
+    for t in cfg.get("trials", []) if isinstance(cfg, dict) else []:
+        try:
+            start, end = date.fromisoformat(t["from"]), date.fromisoformat(t["to"])
+            if start <= today <= end:
+                if known(t["themes"]):
+                    return tuple(t["themes"]), start
+                print(f"themes.json: trial {t.get('name')!r} names an unknown theme, skipping it")
+        except (KeyError, TypeError, ValueError):
+            print(f"themes.json: skipping a broken trial: {str(t)[:80]}")
+    default = cfg.get("default") if isinstance(cfg, dict) else None
+    if default is not None and not known(default):
+        print("themes.json: unknown default theme, using dark/light")
+        default = None
+    return tuple(default or DEFAULT_THEMES), None
+
+
+def pick_theme(rng, history, themes=DEFAULT_THEMES):
+    """The theme last week's videos used less; a coin flip on a tie. Entries with another theme don't count."""
     used = [r.get("theme") for r in history]
-    dark, light = used.count("dark"), used.count("light")
-    if dark != light:
-        return "dark" if dark < light else "light"
-    return rng.choice(THEMES)
+    counts = {t: used.count(t) for t in themes}
+    least = [t for t in themes if counts[t] == min(counts.values())]
+    return least[0] if len(least) == 1 else rng.choice(least)
+
+
+def trial_theme(themes, start, today, position):
+    """Fixed rotation for a trial: each day starts one theme further on, and the day's videos step
+    through the list in order. With 3 themes and a day of 3 classic + 1 duel (positions 0-2, 3), every
+    classic slot and the duel cycle all 3 themes every 3 days, so slots and formats stay even."""
+    return themes[((today - start).days + position) % len(themes)]
 
 
 def log_theme(path, stem, fmt, theme, scheme, title):
@@ -455,7 +495,8 @@ def main():
     ap.add_argument("--seed", type=int, help="make the batch repeatable")
     ap.add_argument("--scheme", choices=SCHEMES, help="make every video this kind of race (default: spread them)")
     ap.add_argument("--out", default=QUEUE, help="folder for the videos (default queue/, which gets posted)")
-    ap.add_argument("--theme", choices=THEMES, help="make every video this theme (default: half dark, half light)")
+    ap.add_argument("--theme", choices=sorted(LOOKS),
+                    help="make every video this theme (default: themes.json: a trial's rotation, else half dark, half light)")
     ap.add_argument("--format", choices=FORMATS, default="classic",
                     help="classic = 4 columns (default, the daily run); duel = 1v1 maths race")
     args = ap.parse_args()
@@ -467,8 +508,14 @@ def main():
     themes_path = THEMES_LOG if in_queue else os.path.join(args.out, "themes.csv")
     history = load_history(history_path, today)
     order = rng.sample(SCHEMES, len(SCHEMES))
+    themes, trial_start = load_theme_plan(today)
     for n in range(args.count):
-        theme = args.theme or pick_theme(rng, history)
+        if args.theme:
+            theme = args.theme
+        elif trial_start:                  # the day's slot order: classic videos 0, 1, 2 ..., then the duel run
+            theme = trial_theme(themes, trial_start, today, n + (3 if args.format == "duel" else 0))
+        else:
+            theme = pick_theme(rng, history, themes)
         if args.format == "duel":
             make_duel(rng, args, n, theme, history, history_path, themes_path, today)
             continue
