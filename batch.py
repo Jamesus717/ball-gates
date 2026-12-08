@@ -162,8 +162,12 @@ def load_theme_plan(today, path=THEMES_CONFIG):
         print(f"themes.json unreadable, using dark/light: {e}")
         return DEFAULT_THEMES, None
     def known(names):
-        return isinstance(names, list) and names and all(n in LOOKS for n in names)
-    for t in cfg.get("trials", []) if isinstance(cfg, dict) else []:
+        return isinstance(names, list) and names and all(isinstance(n, str) and n in LOOKS for n in names)
+    if not isinstance(cfg, dict):
+        print("themes.json is not an object, using dark/light")
+        return DEFAULT_THEMES, None
+    trials = cfg.get("trials") or []
+    for t in trials if isinstance(trials, list) else []:
         try:
             start, end = date.fromisoformat(t["from"]), date.fromisoformat(t["to"])
             if start <= today <= end:
@@ -172,7 +176,7 @@ def load_theme_plan(today, path=THEMES_CONFIG):
                 print(f"themes.json: trial {t.get('name')!r} names an unknown theme, skipping it")
         except (KeyError, TypeError, ValueError):
             print(f"themes.json: skipping a broken trial: {str(t)[:80]}")
-    default = cfg.get("default") if isinstance(cfg, dict) else None
+    default = cfg.get("default")
     if default is not None and not known(default):
         print("themes.json: unknown default theme, using dark/light")
         default = None
