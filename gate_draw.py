@@ -233,7 +233,7 @@ def draw_frame(base, race, looks, banner=None):
             d.rectangle([x0, TOP, x1, BOTTOM], outline=c, width=6)
         elif lk.lead:                                              # pulsing frame round the leader
             p = 0.5 + 0.5 * math.sin(race.t * 2 * math.pi * 2)
-            d.rectangle([x0 - 6, TOP - 6, x1 + 6, BOTTOM + 6], outline=blend(c, "#ffffff", 0.5 * p), width=4)
+            d.rectangle([x0 - 6, TOP - 6, x1 + 6, BOTTOM], outline=blend(c, "#ffffff", 0.5 * p), width=4)
         # header: live count, status, progress pips
         num = count_text(ln.count)
         d.text((cx, 458), num, font=fit(d, num, "seguisb.ttf", 58, cw - 20), fill=TEXT, anchor="mm")
