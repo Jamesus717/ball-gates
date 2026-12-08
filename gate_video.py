@@ -7,6 +7,10 @@ exactly (same seed, fixed steps), draws every frame at 60 fps with the same
 renderer as the game (gate_draw.py), mixes the game's sounds in at the right
 moments and encodes with ffmpeg (from the imageio-ffmpeg package).
 Screen lag can't get into the video.
+
+Slow-mo finishes run at half speed with a real in-between frame for every step
+(the balls drawn half way), so they stay a smooth 60 fps. A 1v1 race (gate_duels.py)
+opens with its title card read out by gate_voice.py (silent if no voice is available).
 """
 import array
 import json
@@ -17,6 +21,7 @@ import wave
 
 import imageio_ffmpeg
 
+import gate_voice
 from gate_draw import Show, sound_name
 from gate_sim import DT, H, W, Race
 from gate_sounds import RATE, build as build_sounds
@@ -30,6 +35,9 @@ SLOW_GAP = 0.6        # 1st and 2nd finishing closer than this get a slow-mo fin
 SLOW_BEFORE = 1.2     # race seconds of slow-mo before the first finish...
 SLOW_AFTER = 0.3      # ...and after the second
 PHOTO = 0.2           # gaps up to this are called a photo finish on screen
+TICK_STEPS = [0, 2, 4, 7, 9, 12]   # semitones the bounce ticks rise by on each gate down: the race climbs in pitch
+VOICE_AT = 0.15       # seconds into a 1v1 when the voice starts
+VOICE_GAIN = 1.0
 
 
 def load_wav(path):
@@ -39,16 +47,28 @@ def load_wav(path):
     return a
 
 
-def mix_audio(sound_events, seconds, out_path):
+def pitched(clip, p):
+    """clip played p times faster (higher), by resampling."""
+    return array.array("h", (clip[int(i * p)] for i in range(int(len(clip) / p))))
+
+
+def mix_audio(sound_events, seconds, out_path, voice=None):
+    """sound_events: [(seconds, sound name, pitch)]. voice: a WAV to lay in at VOICE_AT."""
     files = build_sounds()
-    clips = {n: load_wav(p) for n, p in files.items()}
+    clips = {(n, 1.0): load_wav(p) for n, p in files.items()}
     n = int(seconds * RATE) + 1
     track = array.array("f", bytes(4 * n))
-    for t, name in sound_events:
-        clip, start = clips[name], int(t * RATE)
+    events = [(t, name, p, VOLUME) for t, name, p in sound_events]
+    if voice:
+        clips[("voice", 1.0)] = load_wav(voice)
+        events.append((VOICE_AT, "voice", 1.0, VOICE_GAIN))
+    for t, name, p, gain in events:
+        if (name, p) not in clips:
+            clips[(name, p)] = pitched(clips[(name, 1.0)], p)
+        clip, start = clips[(name, p)], int(t * RATE)
         end = min(n, start + len(clip))
         for i in range(start, end):
-            track[i] += clip[i - start] * VOLUME
+            track[i] += clip[i - start] * gain
     pcm = array.array("h", (max(-32767, min(32767, int(s))) for s in track))
     with wave.open(out_path, "wb") as w:
         w.setnchannels(1)
@@ -77,6 +97,14 @@ def slow_window(data):
     return times[0] - SLOW_BEFORE, times[1] + SLOW_AFTER, label
 
 
+def sound_of(kind, i, g):
+    """(sound name, pitch) for a race event, or None."""
+    name = sound_name(kind, i, g)
+    if not name:
+        return None
+    return name, 2 ** (TICK_STEPS[min(g, 5)] / 12) if kind == "tick" else 1.0
+
+
 def render(json_path, intro=INTRO):
     with open(json_path, encoding="utf-8") as f:
         data = json.load(f)
@@ -84,8 +112,17 @@ def render(json_path, intro=INTRO):
     slow = slow_window(data)
     mp4 = json_path[:-5] + ".mp4"
     tmp_video, tmp_audio = mp4 + ".video.mp4", mp4 + ".audio.wav"
-    show = Show(race, intro)
-    sounds = [] if intro else [(0.0, "go")]
+    duel, voice = race.extra.get("duel"), None
+    if duel and intro:                                   # the title card lasts as long as the voice reading it
+        spoken = gate_voice.speak(duel["voice"])
+        if spoken:
+            voice = spoken[0]
+            intro = max(intro, VOICE_AT + spoken[1] + 0.5)
+            print(f"voice-over: {spoken[2]}, {spoken[1]:.1f}s")
+        else:
+            intro = max(intro, 3.5)                      # silent: a little longer to read it
+    show = Show(race, intro, beeps=not duel)
+    sounds = [] if intro else [(0.0, "go", 1.0)]
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     enc = subprocess.Popen([ffmpeg, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
@@ -96,21 +133,26 @@ def render(json_path, intro=INTRO):
     try:
         while True:
             show.slow = slow[2] if slow and slow[0] <= race.t <= slow[1] else None
-            img = show.frame().tobytes()
-            enc.stdin.write(img)
+            enc.stdin.write(show.frame().tobytes())
             frames += 1
-            if show.slow:                                        # half speed: every frame shown twice
-                enc.stdin.write(img)
-                frames += 1
             if end_frame is not None and frames >= end_frame:
                 break
             if race.t > MAX_SECONDS:
                 print(f"race still going after {MAX_SECONDS}s: video stops there")
                 break
-            for kind, i, g in show.advance():
-                name = sound_name(kind, i, g)
-                if name:
-                    sounds.append((frames * DT, name))
+            if show.slow:                                        # half speed: step, then draw the half-way frame first
+                events = show.advance(fx_dt=DT / 2)
+                enc.stdin.write(show.frame(alpha=0.5).tobytes())
+                frames += 1
+                show.update_fx(DT / 2)
+                at = (frames - 1) * DT                           # the half-way frame is where the hit shows
+            else:
+                events = show.advance()
+                at = frames * DT
+            for kind, i, g in events:
+                s = sound_of(kind, i, g)
+                if s:
+                    sounds.append((at, *s))
             if show.done and end_frame is None:
                 end_frame = frames + int(TAIL * FPS)
             if frames % (FPS * 5) == 0:
@@ -121,7 +163,7 @@ def render(json_path, intro=INTRO):
     if enc.returncode:
         raise SystemExit("ffmpeg failed encoding the frames")
     seconds = frames / FPS
-    mix_audio(sounds, seconds, tmp_audio)
+    mix_audio(sounds, seconds, tmp_audio, voice)
     r = subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", tmp_video, "-i", tmp_audio, "-c:v", "copy",
                         "-c:a", "aac", "-b:a", "160k", "-shortest", mp4], creationflags=flags)
     for p in (tmp_video, tmp_audio):

@@ -7,7 +7,7 @@ saved as a tiny JSON file and turned into a video later.
 import math
 import random
 
-from gate_rules import RULES
+from gate_rules import DUEL_RULES, RULES
 
 # ---- settings -------------------------------------------------------------
 W, H = 1080, 1920    # 9:16, YouTube Shorts size
@@ -27,6 +27,9 @@ GATE_TYPES = {
 }
 MAX_VISIBLE = 80     # balls drawn per column (the real count can be huge). Lower = smoother; doesn't change who wins
 BALL_R = 7
+# 1v1 races (2 wide columns, gate_duels.py): bigger balls and more of them on screen
+DUEL_BALL_R = 13
+DUEL_MAX_VISIBLE = 140
 DT = 1 / 60          # physics step (also the video frame time)
 TICK_GAP = 0.15      # bounce sound at most this often per column
 # ---------------------------------------------------------------------------
@@ -39,7 +42,8 @@ SPAN = (BOTTOM - TOP) / (GATES + 1)   # gap between gates
 # (gap 96.6 px, gravity 900). Same bounce rhythm = same race timings, so presets still finish close.
 GRAVITY = 900.0 * SPAN / 96.57
 CAP = 10**3000
-RULE_BY_NAME = {r[0]: r for r in RULES}
+EXTRA_KEYS = ("theme", "format", "duel")   # race JSON keys that only change the look (see Race)
+RULE_BY_NAME = {r[0]: r for r in RULES + DUEL_RULES}
 
 
 def fmt(n):
@@ -84,24 +88,28 @@ def random_gates(rng):
     return [make_gate(g, k) for g, k in enumerate(kinds)]
 
 
-def column_x(i):
-    cw = (W - PAD * 5) / 4
+def column_x(i, n=4):
+    """Left and right edge of column i of n."""
+    cw = (W - PAD * (n + 1)) / n
     x0 = PAD + i * (cw + PAD)
     return x0, x0 + cw
 
 
 class Ball:
-    __slots__ = ("x", "y", "vx", "vy", "shade", "item")
+    __slots__ = ("x", "y", "vx", "vy", "shade", "item", "px", "py", "sq")   # px, py, sq: drawing only
 
 
 class Lane:
     """One column: its balls, gates and count."""
 
-    def __init__(self, i, rule_name, start, seed, gates=None):
+    def __init__(self, i, rule_name, start, seed, gates=None, n=4):
+        """n: columns in the race. 4 = the normal race, 2 = a 1v1 (wider columns, bigger balls)."""
         self.i, self.name, self.start, self.seed = i, rule_name, start, seed
         self.gates = gates or NORMAL_GATES
         self.rule = RULE_BY_NAME[rule_name][2]
-        self.x0, self.x1 = column_x(i)
+        self.r = BALL_R if n > 2 else DUEL_BALL_R
+        self.max_visible = MAX_VISIBLE if n > 2 else DUEL_MAX_VISIBLE
+        self.x0, self.x1 = column_x(i, n)
         self.cx = (self.x0 + self.x1) / 2
         self.gate_y = [TOP + SPAN * (g + 1) for g in range(GATES)]
         self.bounce_v = math.sqrt(2 * GRAVITY * SPAN * 0.85)   # bounce about as high as one gate gap
@@ -114,7 +122,7 @@ class Lane:
         self.balls, self.removed = [], []  # removed: balls the renderer should delete
         self.last_tick = -1.0
         r = self.rng
-        for _ in range(min(self.count, MAX_VISIBLE)):
+        for _ in range(min(self.count, self.max_visible)):
             self.add_ball(r.uniform(self.x0 + 10, self.x1 - 10), r.uniform(TOP + 10 * k, TOP + 50 * k),
                           r.uniform(-150, 150) * k, r.uniform(-50, 50) * k)
 
@@ -123,12 +131,14 @@ class Lane:
         b.x, b.y, b.vx, b.vy = x, y, vx, vy
         b.shade = self.rng.uniform(0, 0.4)
         b.item = None
+        b.px, b.py, b.sq = x, y, 0.0
         self.balls.append(b)
 
     def step(self, t, events):
         r = self.rng
         floor = self.gate_y[self.gate] if self.gate < GATES else BOTTOM - 1
-        lo, hi = self.x0 + BALL_R + 3, self.x1 - BALL_R - 3
+        R = self.r
+        lo, hi = self.x0 + R + 3, self.x1 - R - 3
         hits = 0
         gate = self.gates[self.gate] if self.gate < GATES else None
         bounce = self.bounce_v * gate["bounce"] if gate else 0.0
@@ -141,10 +151,10 @@ class Lane:
                 b.x, b.vx = lo, abs(b.vx)
             elif b.x > hi:
                 b.x, b.vx = hi, -abs(b.vx)
-            if b.y < TOP + BALL_R:
-                b.y, b.vy = TOP + BALL_R, abs(b.vy)
-            if b.y + BALL_R > floor:
-                b.y = floor - BALL_R
+            if b.y < TOP + R:
+                b.y, b.vy = TOP + R, abs(b.vy)
+            if b.y + R > floor:
+                b.y = floor - R
                 if self.gate < GATES:
                     # keep them bouncing: every landing is a hit on the gate
                     b.vy = -bounce * r.uniform(0.6, 1.0)
@@ -178,7 +188,7 @@ class Lane:
         events.append(("break", self.i, g))
         random.seed(f"{self.seed}-{self.i}-{g}")               # luck rules use random: keep them replayable
         self.count = apply_rule(self.rule, self.count, g + 1)
-        target = min(self.count, MAX_VISIBLE)
+        target = min(self.count, self.max_visible)
         r = self.rng
         while len(self.balls) > target:                         # fewer balls: remove some
             self.removed.append(self.balls.pop(r.randrange(len(self.balls))))
@@ -193,14 +203,17 @@ class Lane:
 
 
 class Race:
-    def __init__(self, lanes, seed=None, gates=None, scheme=None):
-        """lanes: [(rule name, starting balls)] x 4. gates: settings per gate (None = normal gates).
-        scheme: the kind of race batch.py picked; only carried along into the JSON."""
+    def __init__(self, lanes, seed=None, gates=None, scheme=None, extra=None):
+        """lanes: [(rule name, starting balls)] x 4 (or x 2 for a 1v1). gates: settings per gate (None = normal
+        gates). scheme: the kind of race batch.py picked; extra: other look settings (theme, format, duel title).
+        Neither changes the physics: they're only carried along into the JSON for gate_video.py."""
         self.seed = seed if seed is not None else random.randrange(10**9)
         self.spec = [(n, int(s)) for n, s in lanes]
         self.gates = [dict(g) for g in (gates or NORMAL_GATES)]
         self.scheme = scheme
-        self.lanes = [Lane(i, n, s, self.seed, self.gates) for i, (n, s) in enumerate(self.spec)]
+        self.extra = dict(extra or {})
+        n = len(self.spec)
+        self.lanes = [Lane(i, name, s, self.seed, self.gates, n) for i, (name, s) in enumerate(self.spec)]
         self.t = 0.0
         self.steps = 0
         self.placed = False
@@ -228,6 +241,7 @@ class Race:
              "gates": self.gates}
         if self.scheme:
             d["scheme"] = self.scheme
+        d.update(self.extra)
         if self.placed:
             d["results"] = [{"place": p + 1, "rule": l.name, "time": round(l.done_at, 3)}
                             for p, l in enumerate(self.order())]
@@ -235,4 +249,5 @@ class Race:
 
     @classmethod
     def from_dict(cls, d):
-        return cls([(l["rule"], l["start"]) for l in d["lanes"]], d["seed"], d.get("gates"), d.get("scheme"))
+        extra = {k: d[k] for k in EXTRA_KEYS if k in d}
+        return cls([(l["rule"], l["start"]) for l in d["lanes"]], d["seed"], d.get("gates"), d.get("scheme"), extra)
