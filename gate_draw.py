@@ -26,19 +26,19 @@ THEMES = {
         "glow": "#ffb347", "haze": "screen", "stars": True, "shadow": False,
         "veil": (6, 8, 14, 175), "up": "#5cf2a4", "down": "#ff6b6b", "hook": "#ffd54a",
         "badge_text": "#0b0f1a", "badge_ring": "#eef2f7", "ball_white": 0.4, "rim": 0.25,
-        "spark": "#ffffff", "flash": "#ffffff", "crack": "#0b0f1a", "gate_min": 0.3,
+        "spark": "#ffffff", "flash": "#ffffff", "crack": "#0b0f1a", "gate_min": 0.3, "text_dark": 0.0,
         "tags": {"tough": "#ff9d5c", "weak": "#9fb4cc", "bouncy": "#8dff6a", "rapid": "#d59bff", "narrow": "#ffe066"},
     },
     "light": {
         "bg_top": "#fff7ea", "bg_bot": "#e6efff", "panel": "#ffffff", "track": "#e2e8f1",
         "text": "#141a2b", "dim": "#68738a", "ink": "#ffffff", "grid": "#f1f4f9", "dead": "#c7cfdc",
         "colours": ["#f0325c", "#1689e6", "#0aa866", "#ff8a00"],
-        "medals": ["#e0a000", "#8a96a8", "#c56a28", "#7d8a9c"],
+        "medals": ["#b07800", "#5f6b7e", "#a8571c", "#6c788b"],
         "glow": "#ffc46b", "haze": "multiply", "stars": False, "shadow": True,
         "veil": (255, 255, 255, 205), "up": "#0a9a55", "down": "#e0333c", "hook": "#f0325c",
         "badge_text": "#ffffff", "badge_ring": "#ffffff", "ball_white": 0.22, "rim": 0.35,
-        "spark": None, "flash": "#141a2b", "crack": "#3a4152", "gate_min": 0.45,
-        "tags": {"tough": "#e8671a", "weak": "#6f86a3", "bouncy": "#3aa312", "rapid": "#9a4ddb", "narrow": "#d4a000"},
+        "spark": None, "flash": "#141a2b", "crack": "#3a4152", "gate_min": 0.45, "text_dark": 0.28,
+        "tags": {"tough": "#e8671a", "weak": "#5a6f8c", "bouncy": "#3aa312", "rapid": "#9a4ddb", "narrow": "#d4a000"},
     },
 }
 TAG_NAMES = {"tough": "TOUGH", "weak": "WEAK", "bouncy": "BOUNCY", "rapid": "RAPID", "narrow": "NARROW"}
@@ -77,6 +77,11 @@ def blend(a, b, t):
     ca = [int(a[i:i + 2], 16) for i in (1, 3, 5)]
     cb = [int(b[i:i + 2], 16) for i in (1, 3, 5)]
     return "#" + "".join(f"{round(x + (y - x) * t):02x}" for x, y in zip(ca, cb))
+
+
+def ink_of(th, c):
+    """A lane colour dark enough to read as text on this theme's panels (light theme: darkened)."""
+    return blend(c, "#000000", th["text_dark"]) if th["text_dark"] else c
 
 
 def rgb(c):
@@ -289,7 +294,7 @@ def duel_intro(img, race, left, elapsed, total, th):
         c = th["colours"][i]
         name = duel["names"][i].upper()
         f = fit(d, name, "seguibl.ttf", int(104 * s), W - 2 * PAD - 20)
-        d.text((W / 2, y), name, font=f, fill=c, anchor="mm", stroke_width=8, stroke_fill=th["ink"])
+        d.text((W / 2, y), name, font=f, fill=ink_of(th, c), anchor="mm", stroke_width=8, stroke_fill=th["ink"])
         rule = duel["rules"][i]
         d.text((W / 2, y + 85), rule, font=fit(d, rule, "segoeuib.ttf", int(40 * s), W - 2 * PAD), fill=th["text"],
                anchor="mm", stroke_width=4, stroke_fill=th["ink"])
@@ -374,7 +379,7 @@ def make_base(race, th):
         badge(d, cx, CARD_TOP, 30, lane.i, c, th)
         if duel:
             name = duel["names"][lane.i]
-            d.text((cx, 356), name, font=fit(d, name, "seguibl.ttf", 42, cw - 30), fill=c, anchor="mm")
+            d.text((cx, 356), name, font=fit(d, name, "seguibl.ttf", 42, cw - 30), fill=ink_of(th, c), anchor="mm")
             rule = duel["rules"][lane.i]
             d.text((cx, 400), rule, font=fit(d, rule, "segoeuib.ttf", 24, cw - 30), fill=th["dim"], anchor="mm")
             continue
@@ -447,11 +452,11 @@ def draw_frame(base, race, looks, th, banner=None, alpha=1.0, end=None):
         num = count_text(ln.count)
         d.text((cx, 458), num, font=fit(d, num, "seguisb.ttf", 72 if duel else 58, cw - 20), fill=th["text"], anchor="mm")
         if ln.done_at is None and lk.lead:
-            d.text((cx, 500), "LEADING", font=font("segoeuib.ttf", 20), fill=c, anchor="mm")
+            d.text((cx, 500), "LEADING", font=font("segoeuib.ttf", 20), fill=ink_of(th, c), anchor="mm")
         elif ln.done_at is None:
             d.text((cx, 500), "balls", font=font("segoeui.ttf", 20), fill=th["dim"], anchor="mm")
         else:
-            d.text((cx, 500), f"done in {ln.done_at:.1f}s", font=font("segoeuib.ttf", 20), fill=c, anchor="mm")
+            d.text((cx, 500), f"done in {ln.done_at:.1f}s", font=font("segoeuib.ttf", 20), fill=ink_of(th, c), anchor="mm")
         pw = (cw - 40) / GATES
         for p in range(GATES):
             d.rectangle([x0 + 20 + p * pw + 3, 522, x0 + 20 + (p + 1) * pw - 3, 530], fill=c if p < ln.gate else th["track"])
@@ -535,7 +540,7 @@ def draw_frame(base, race, looks, th, banner=None, alpha=1.0, end=None):
         f = fit(d, txt, "seguibl.ttf", 34, W - 2 * PAD - 40)
         x0, y0, x1, y1 = d.textbbox((W / 2, 250), txt, font=f, anchor="mm")
         d.rounded_rectangle([x0 - 22, y0 - 7, x1 + 22, y1 + 7], radius=12, fill=th["panel"], outline=c, width=3)
-        d.text((W / 2, 250), txt, font=f, fill=c, anchor="mm")
+        d.text((W / 2, 250), txt, font=f, fill=ink_of(th, c), anchor="mm")
     elif race.winner is None:
         d.text((W / 2, 262), f"{race.t:.1f}s", font=font("consolab.ttf", 40), fill=th["dim"], anchor="mm")
     else:
@@ -545,7 +550,7 @@ def draw_frame(base, race, looks, th, banner=None, alpha=1.0, end=None):
         f = fit(d, txt, "seguisb.ttf", 40, W - 2 * PAD - 40)
         x0, y0, x1, y1 = d.textbbox((W / 2, 262), txt, font=f, anchor="mm")
         d.rectangle([x0 - 20, y0 - 8, x1 + 20, y1 + 8], fill=th["panel"], outline=c, width=3)
-        d.text((W / 2, 262), txt, font=f, fill=c, anchor="mm")
+        d.text((W / 2, 262), txt, font=f, fill=ink_of(th, c), anchor="mm")
     if end is not None and end > 0.5:
         winner_card(d, race, th, end - 0.5)
     return img
@@ -563,7 +568,7 @@ def winner_card(d, race, th, t):
     hw, hh = (W / 2 - PAD - 30) * (0.6 + 0.4 * s), 105 * (0.6 + 0.4 * s)
     d.rounded_rectangle([W / 2 - hw, cy - hh, W / 2 + hw, cy + hh], radius=28, fill=th["panel"], outline=c, width=6)
     f = fit(d, big, "seguibl.ttf", int(96 * (0.55 + 0.45 * s)), 2 * hw - 50)
-    d.text((W / 2, cy - 28), big, font=f, fill=c, anchor="mm", stroke_width=5, stroke_fill=th["ink"])
+    d.text((W / 2, cy - 28), big, font=f, fill=ink_of(th, c), anchor="mm", stroke_width=5, stroke_fill=th["ink"])
     if t > 0.15:
         d.text((W / 2, cy + 58), small, font=fit(d, small, "segoeuib.ttf", 38, 2 * hw - 50), fill=th["text"], anchor="mm")
 
