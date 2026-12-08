@@ -76,6 +76,8 @@ python upload.py                 # upload queue/ to YouTube as private, move to 
 | `gate_draw.py` | Draws each 1080x1920 frame, shared by the game and the video: change the look here |
 | `gate_sounds.py` | Sounds and volume |
 | `gate_video.py` | Replays a saved race to MP4 |
+| `gate_duels.py` | 1v1 maths races: matchups and the gate tuning that makes them close |
+| `gate_voice.py` | Spoken 1v1 title card (edge-tts if installed, else the Windows voices, else silent) |
 | `races/` | Saved races (small JSON: rules, start balls, seed) |
 | `batch.py` | Finds exciting races, renders them, writes titles into `queue/` |
 | `upload.py` | Uploads `queue/` to YouTube, moves done videos to `uploaded/` |
@@ -84,3 +86,22 @@ python upload.py                 # upload queue/ to YouTube as private, move to 
 ## The video
 - Opens with the hook: big **1 2 3 4** badges, "PICK 1, 2, 3 OR 4!" and a **3-2-1 countdown** (3 s, `INTRO` in `gate_video.py`), then the balls drop.
 - Every column starts with about the same number of balls (40-600, front-runners within 10%). 2 or 3 front-runners are tuned to finish close; the rest are slower.
+- **Motion**: balls are smooth shaded sprites that stretch as they fall and squash when they land, with a short trail. The gate under fire gives a little with each hit and cracks at half and a fifth of its hits left (with a snap sound).
+- **Gate breaks**: the gate shatters into tumbling pieces plus sparks and a shockwave; deeper gates shake the picture a little more. The last gate of a column punches in, the winner punches in harder. Settings at the top of `gate_draw.py` (`SHAKE_*`, `PUNCH_*`).
+- **Sound**: bounce ticks rise in pitch with every gate down; gate breaks have a low thump that gets heavier on deeper gates.
+- **Slow-mo** finishes run at half speed with a real in-between frame for every physics step (no doubled frames), so they stay a smooth 60 fps.
+- **Finish**: once everyone has a place the other columns fade back and a "#3 WINS! Did you pick it?" card pops up.
+
+## Dark / light A/B test
+- `gate_draw.THEMES` has two looks: `dark` (the original) and `light` (bright background, darker, stronger lane colours).
+- `batch.py` gives each video whichever theme last week's videos used less (coin flip on a tie), so it stays 50/50 over days. `--theme dark|light` forces one.
+- The theme is saved in the race JSON (re-renders match), in `.meta.json` under `"race"`, in the variety history and in **`posted/themes.csv`** (one line per video: made, video file, format, theme, scheme, title). The video file name matches `posted/posts.csv`, so views can be compared per theme.
+
+## 1v1 maths races (not in the daily run yet)
+```
+python batch.py --count 2 --format duel --out C:\temp\duels
+```
+- Two wide columns: one ball with a fast rule against a round-number crowd with a slow one, e.g. **"Factorial Ball vs 20 Fibonacci Balls"**, **"Doubling Ball vs 5 +1 Balls"**. Matchups are in `gate_duels.MATCHUPS`; the rules (`DUEL_RULES` in `gate_rules.py`) are kept out of the normal 4-column races.
+- Each gate break shows the maths ("x5 = 120"). The gate hits are made per race so it lasts about 28 s and the two finish within 0.6 s, mostly with the lone ball coming from behind.
+- Opens with a title card ("FACTORIAL BALL / VS / 20 FIBONACCI BALLS / WHO WINS?") read out loud. Voice: `edge-tts` if installed (`pip install edge-tts`; online, free, no key), else the voices built into Windows (offline), else no voice. `BALLGATES_TTS=edge|sapi|off` forces one.
+- A matchup isn't reused within a week (when there's another one left).

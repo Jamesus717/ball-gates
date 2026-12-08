@@ -14,7 +14,7 @@ import time
 import wave
 
 RATE = 22050
-VERSION = 2   # bump after changing a sound so the cached files are rebuilt
+VERSION = 3   # bump after changing a sound so the cached files are rebuilt
 FOLDER = os.path.join(tempfile.gettempdir(), f"ball_gates_sounds_v{VERSION}")
 
 # pentatonic notes so everything sounds fine together
@@ -72,7 +72,12 @@ def save(name, samples):
     return path
 
 
-NAMES = [f"tick{c}" for c in range(4)] + [f"break{g}" for g in range(6)] + ["finish", "podium", "go", "count", "lead"]
+NAMES = [f"tick{c}" for c in range(4)] + [f"break{g}" for g in range(6)] +     ["finish", "podium", "go", "count", "lead", "crack", "boom"]
+
+
+def thump(freq=70, dur=0.35, vol=0.7):
+    """A low body hit: a sine that drops in pitch fast. Gives gate breaks weight."""
+    return tone(freq * 1.8, dur, vol=vol, decay=11, harmonics=(1.0, 0.2), slide=-0.55)
 
 
 def build():
@@ -84,15 +89,18 @@ def build():
     # soft plucks for bounces, one pitch per column (low and quiet so 4 columns don't get shrill)
     for c, f in enumerate((PENTA[0], PENTA[2], PENTA[3], PENTA[4])):
         files[f"tick{c}"] = save(f"tick{c}", tone(f, 0.09, vol=0.18, decay=45, harmonics=(1.0, 0.5, 0.2)))
-    # gate break: crunch + chime that climbs with each gate
+    # gate break: thump + glassy crunch + chime that climbs with each gate (deeper gates hit harder)
     for g in range(6):
         base = PENTA[2 + g]
         files[f"break{g}"] = save(f"break{g}", mix(
+            thump(60 + 4 * g, 0.32, vol=0.45 + 0.07 * g),
             noise(0.25, vol=0.55, decay=18, lowpass=0.35),
-            tone(base / 2, 0.30, vol=0.45, decay=12, slide=-0.3),
+            noise(0.12, vol=0.25, decay=40, lowpass=0.9),
+            tone(base / 2, 0.30, vol=0.40, decay=12, slide=-0.3),
             tone(base, 0.45, vol=0.40, decay=7),
             tone(base * 1.5, 0.45, vol=0.25, decay=7),
-            offsets=[0, 0, 0.03, 0.06]))
+            tone(base * 2, 0.30, vol=0.12, decay=10),
+            offsets=[0, 0, 0, 0, 0.03, 0.06, 0.09]))
     # column finished: quick rising arpeggio
     arp = [PENTA[5], PENTA[7], PENTA[8], PENTA[10]]
     files["finish"] = save("finish", mix(*[tone(f, 0.35, vol=0.4, decay=6) for f in arp],
@@ -111,11 +119,18 @@ def build():
     files["lead"] = save("lead", mix(noise(0.18, vol=0.22, decay=14, lowpass=0.2),
                                      tone(PENTA[4], 0.18, vol=0.28, decay=14, slide=0.5),
                                      tone(PENTA[9], 0.16, vol=0.22, decay=16), offsets=[0, 0, 0.08]))
+    # gate cracking under the hits: short dry snap
+    files["crack"] = save("crack", mix(noise(0.07, vol=0.5, decay=60, lowpass=0.8),
+                                       tone(PENTA[6], 0.06, vol=0.15, decay=60, harmonics=(1.0, 0.6, 0.4)),
+                                       offsets=[0, 0.004]))
+    # 1v1 title card "VS": deep boom
+    files["boom"] = save("boom", mix(thump(48, 0.8, vol=0.9), noise(0.4, vol=0.35, decay=9, lowpass=0.12),
+                                     tone(PENTA[0] / 2, 0.7, vol=0.3, decay=5)))
     return files
 
 
 # ---- playback -------------------------------------------------------------
-VOICES = {"tick": 6, "break": 3, "finish": 3, "podium": 1, "go": 1, "count": 1, "lead": 1}
+VOICES = {"tick": 6, "break": 3, "finish": 3, "podium": 1, "go": 1, "count": 1, "lead": 1, "crack": 2, "boom": 1}
 
 
 class Sounds:

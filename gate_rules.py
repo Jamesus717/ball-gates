@@ -290,3 +290,20 @@ RULES = [r for rules in FAMILIES.values() for r in rules]
 FAMILY_OF = {r[0]: family for family, rules in FAMILIES.items() for r in rules}
 
 assert len(FAMILY_OF) == len(RULES), "rule names must be unique"
+
+# ---- 1v1 maths races (gate_duels.py) --------------------------------------
+# Kept out of FAMILIES so batch.py never puts them in a normal 4-column race.
+# (name, starting balls, f(n, k), what it does at gate k, for the "x5 = 120" popups)
+DUEL_RULES = [
+    ("1v1 Factorial", 1, lambda n, k: n * (k + 1), lambda k: f"x{k + 1}"),
+    ("1v1 Fibonacci", 1, lambda n, k: n * FIB[k + 1] // FIB[k], None),         # 1, 2, 3, 5, 8, 13 times the start
+    ("1v1 Doubling", 1, lambda n, k: n * 2, lambda k: "x2"),
+    ("1v1 Tripling", 1, lambda n, k: n * 3, lambda k: "x3"),
+    ("1v1 Primes", 1, lambda n, k: n * PRIMES[k - 1], lambda k: f"x{PRIMES[k - 1]}"),
+    ("1v1 +1", 1, lambda n, k: n + 1, lambda k: "+1"),
+    ("1v1 +10", 1, lambda n, k: n + 10, lambda k: "+10"),
+    ("1v1 +100", 1, lambda n, k: n + 100, lambda k: "+100"),
+]
+DUEL_OPS = {r[0]: r[3] for r in DUEL_RULES}
+DUEL_RULES = [r[:3] for r in DUEL_RULES]
+assert not {r[0] for r in DUEL_RULES} & set(FAMILY_OF), "1v1 rule names must differ from the normal ones"
