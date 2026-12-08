@@ -1,0 +1,7 @@
+{
+  "_help": "Which looks batch.py uses. 'default' = the themes it balances 50/50 (least used last week first). Each trial runs its themes in a fixed rotation from 'from' to 'to' (inclusive, YYYY-MM-DD), instead of the default. Theme names are the keys of gate_draw.THEMES.",
+  "default": ["dark", "light"],
+  "trials": [
+    {"name": "colour schemes week", "from": "2026-12-09", "to": "2026-12-15", "themes": ["sunset", "neon", "candy"]}
+  ]
+}
