@@ -19,8 +19,16 @@ Time slots (your PC's local time): each video gets the next free slot at least
 posted/posts.csv, so running it twice never doubles up a slot. Default slots
 12:00, 17:00 and 20:00: lunch, after school/work, and evening, the usual best
 times for Shorts, Reels and TikTok.
+
+YouTube cap: the channel only takes about 3 uploads a day, so once a calendar
+day (local) already has YT_PER_DAY YouTube posts in posted/posts.csv, later
+videos for that day skip YouTube and still go to TikTok and Instagram
+(--yt-per-day N to change it, 0 = no cap). A post counts on the local date of
+its due_at, or the date it was made if it has none (drafts). Failed posts don't
+count.
 """
 import argparse
+from collections import Counter
 import base64
 import csv
 import glob
@@ -41,6 +49,7 @@ YT_CATEGORY = "24"   # Entertainment
 SERVICES = ("tiktok", "instagram", "youtube")
 SLOTS = "12:00,17:00,20:00"
 LEAD = timedelta(minutes=20)        # never schedule closer than this to now
+YT_PER_DAY = 3                      # YouTube uploads allowed per calendar day (local)
 
 
 def api_key():
@@ -148,6 +157,39 @@ def used_slots():
     return out
 
 
+def day_of(row):
+    """Local calendar date a posts.csv row counts on: its due_at if scheduled, else when it was made."""
+    due = (row.get("due_at") or "").strip()
+    if due:
+        t = datetime.strptime(due[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
+        return t.astimezone().date()
+    return datetime.strptime(row["posted"][:10], "%Y-%m-%d").date()
+
+
+def youtube_counts(path=None):
+    """Counter of local date -> YouTube posts on that day (failed ones left out). Missing/empty CSV -> empty."""
+    path = path or os.path.join(DONE, "posts.csv")
+    out = Counter()
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                if row.get("service") == "youtube" and not (row.get("status") or "").startswith("failed"):
+                    try:
+                        out[day_of(row)] += 1
+                    except (KeyError, ValueError):
+                        pass
+    return out
+
+
+def pick_channels(chans, day, counts, cap):
+    """Channels for a post on `day`: drops YouTube when that day already has `cap` YouTube posts (cap 0 = no cap).
+    Returns (channels, skip_message or None)."""
+    if cap and counts[day] >= cap and any(c["service"] == "youtube" for c in chans):
+        msg = f"  youtube: SKIPPED ({counts[day]}/{cap} YouTube posts already on {day:%Y-%m-%d})"
+        return [c for c in chans if c["service"] != "youtube"], msg
+    return chans, None
+
+
 def slot_times(slots, used):
     """Endless next free slots: aware datetimes in local time, at least LEAD from now."""
     times = sorted(tuple(int(x) for x in s.split(":")) for s in slots.split(","))
@@ -183,6 +225,8 @@ def main():
     ap.add_argument("--limit", type=int, default=0, help="post at most this many videos (default: all)")
     ap.add_argument("--only", choices=SERVICES, help="post to just this service")
     ap.add_argument("--file", help="post this mp4 (needs its .meta.json) instead of queue/; it isn't moved")
+    ap.add_argument("--yt-per-day", type=int, default=YT_PER_DAY,
+                    help=f"max YouTube posts per calendar day, then skip YouTube (default {YT_PER_DAY}, 0 = no cap)")
     ap.add_argument("--dry-run", action="store_true", help="list what would be posted, send nothing")
     args = ap.parse_args()
 
@@ -204,21 +248,33 @@ def main():
 
     failed = False
     slots = slot_times(args.slots, used_slots())
+    yt = youtube_counts()
     for mp4, meta_path in todo:
         with open(meta_path, encoding="utf-8") as f:
             meta = json.load(f)
         name = os.path.basename(mp4)
         when = next(slots) if args.queue else None
         at = f" at {when:%a %d %b %H:%M}" if when else ""
+        day = when.date() if when else datetime.now().date()
+        use, skipped = pick_channels(chans, day, yt, args.yt_per_day)
         print(f"{'would post' if args.dry_run else 'post'} as {how}{at}: {name}  {meta['title']}")
+        if skipped:
+            print(skipped)
         if args.dry_run:
+            if any(c["service"] == "youtube" for c in use):
+                yt[day] += 1
+            continue
+        if not use:
+            print("  nothing to post to for this video: left where it is")
             continue
         asset = bf.upload(org, mp4)
         rows, ok = [], True
-        for c in chans:
+        for c in use:
             try:
                 p = bf.post(c, asset, meta, draft=not args.queue, due=utc(when) if when else None)
                 print(f"  {c['service']}: {p['status']} {p.get('dueAt') or ''}")
+                if c["service"] == "youtube":
+                    yt[day] += 1
                 rows.append([datetime.now().isoformat(timespec="seconds"), name, c["service"], c["name"],
                              p["id"], p["status"], p.get("dueAt") or "", meta["title"]])
             except RuntimeError as e:
