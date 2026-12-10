@@ -65,6 +65,7 @@ python upload.py                 # upload queue/ to YouTube as private, move to 
 - Needs `BUFFER_API_KEY=...` in `.env` (gitignored). The key needs the `assets:write` and `assets:read` scopes.
 - Buffer free plan: 3 channels, 10 scheduled posts per channel at a time (drafts don't count).
 - Done videos move to `posted/`, logged in `posted/posts.csv` (also how it knows which slots are taken). `run_daily.bat` runs `batch.py --count 3`, `batch.py --count 1 --format duel`, then `buffer_post.py --queue` (slots 12:00, 15:00, 17:00, 20:00), every day at 09:00 from Task Scheduler.
+- **YouTube cap:** YouTube only takes about 3 uploads a day, so once a day (local date of the post's slot) already has 3 YouTube posts in `posts.csv`, later videos that day skip YouTube (logged as `youtube: SKIPPED ...`) and still go to TikTok and Instagram. Change it with `--yt-per-day N` (0 = no cap). Tests: `python -m pytest`.
 
 ## Files
 
