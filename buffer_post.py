@@ -231,9 +231,10 @@ def plan_youtube(chans, when, day, duel, counts, classic, cap, classic_cap, slot
     has_yt = any(c["service"] == "youtube" for c in chans)
     if not has_yt:
         return use, when, None
-    if duel and msg and when is not None:
+    if duel and when is not None and (msg or utc(when)[:16] in used):
         yt_when = next_youtube_time(when, slots, counts, cap, used)
-        return chans, yt_when, f"  youtube: {day:%Y-%m-%d} is full, duel moved to {yt_when:%a %d %b %H:%M}"
+        why = f"{day:%Y-%m-%d} is full" if msg else "that minute already has a YouTube post"
+        return chans, yt_when, f"  youtube: {why}, duel moved to {yt_when:%a %d %b %H:%M}"
     if not duel and not msg and classic_cap >= 0 and classic[day] >= classic_cap:
         msg = f"  youtube: SKIPPED (classic, {classic[day]}/{classic_cap} classic YouTube posts already on {day:%Y-%m-%d})"
         return [c for c in chans if c["service"] != "youtube"], when, msg

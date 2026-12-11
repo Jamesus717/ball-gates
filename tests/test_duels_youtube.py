@@ -74,3 +74,10 @@ def test_classic_skips_minute_taken_by_moved_duel():
     use, _, msg = bp.plan_youtube(CHANS, at(DAY_B, 12), DAY_B, False, Counter({DAY_B: 1}), Counter(), 3, 1,
                                   SLOTS, used)
     assert services(use) == ["tiktok", "instagram"] and "moved duel" in msg
+
+
+def test_duel_on_minute_taken_by_moved_duel_moves_again():
+    used = {bp.utc(at(DAY_B, 12))[:16]}
+    use, yt_when, msg = bp.plan_youtube(CHANS, at(DAY_B, 12), DAY_B, True, Counter({DAY_B: 1}), Counter(), 3, 1,
+                                        SLOTS, used)
+    assert "youtube" in services(use) and yt_when == at(DAY_B, 15) and "duel moved" in msg
