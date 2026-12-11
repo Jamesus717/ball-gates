@@ -22,7 +22,13 @@ MATCHUPS = [
     ("Tripling", "1v1 Tripling", 1, "Doubling", "1v1 Doubling", "x3 every gate", "x2 every gate"),
     ("Tripling", "1v1 Tripling", 1, "+10", "1v1 +10", "x3 every gate", "+10 every gate"),
     ("Factorial", "1v1 Factorial", 1, "Doubling", "1v1 Doubling", "x2, x3, x4, x5...", "x2 every gate"),
-    ("Prime", "1v1 Primes", 1, "Fibonacci", "1v1 Fibonacci", "x2, x3, x5, x7, x11...", "1, 2, 3, 5, 8, 13...")
+    ("Prime", "1v1 Primes", 1, "Fibonacci", "1v1 Fibonacci", "x2, x3, x5, x7, x11...", "1, 2, 3, 5, 8, 13..."),
+    # added 2026-12-11 (2 duels a day): each found a close race for 4-6 of 6 seeds
+    ("Prime", "1v1 Primes", 1, "Tripling", "1v1 Tripling", "x2, x3, x5, x7, x11...", "x3 every gate"),
+    ("Prime", "1v1 Primes", 1, "+10", "1v1 +10", "x2, x3, x5, x7, x11...", "+10 every gate"),
+    ("Prime", "1v1 Primes", 1, "+100", "1v1 +100", "x2, x3, x5, x7, x11...", "+100 every gate"),
+    ("Tripling", "1v1 Tripling", 1, "Fibonacci", "1v1 Fibonacci", "x3 every gate", "1, 2, 3, 5, 8, 13..."),
+    ("Doubling", "1v1 Doubling", 1, "Fibonacci", "1v1 Fibonacci", "x2 every gate", "1, 2, 3, 5, 8, 13..."),
 ]
 # round starting crowds for the right-hand column: titles read "vs 50 Fibonacci Balls", not "vs 47"
 NICE = sorted({int(m * 10 ** e) for e in range(0, 8) for m in (1, 1.5, 2, 2.5, 3, 4, 5, 6, 7.5)

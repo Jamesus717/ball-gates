@@ -23,7 +23,12 @@ times for Shorts, Reels and TikTok.
 YouTube cap: the channel only takes about 3 uploads a day, so once a calendar
 day (local) already has YT_PER_DAY YouTube posts in posted/posts.csv, later
 videos for that day skip YouTube and still go to TikTok and Instagram
-(--yt-per-day N to change it, 0 = no cap). A post counts on the local date of
+(--yt-per-day N to change it, 0 = no cap).
+Duels come first on YouTube: a 1v1 duel never skips YouTube. If its slot's day is
+full, its YouTube copy goes out at the next slot on a day with room (TikTok and
+Instagram keep the normal slot). Classic races get at most YT_CLASSIC_PER_DAY of
+a day's YouTube posts (--yt-classic-per-day N, -1 = no limit), so YouTube is
+mostly duels. A post counts on the local date of
 its due_at, or the date it was made if it has none (drafts). Failed posts don't
 count.
 """
@@ -50,6 +55,7 @@ SERVICES = ("tiktok", "instagram", "youtube")
 SLOTS = "12:00,17:00,20:00"
 LEAD = timedelta(minutes=20)        # never schedule closer than this to now
 YT_PER_DAY = 3                      # YouTube uploads allowed per calendar day (local)
+YT_CLASSIC_PER_DAY = 1              # of those, at most this many classic races: duels do better there
 
 
 def api_key():
@@ -166,19 +172,76 @@ def day_of(row):
     return datetime.strptime(row["posted"][:10], "%Y-%m-%d").date()
 
 
-def youtube_counts(path=None):
-    """Counter of local date -> YouTube posts on that day (failed ones left out). Missing/empty CSV -> empty."""
+def is_duel(name, meta=None):
+    """True for a 1v1 duel video: its meta says so, or its file name starts with duel_."""
+    race = (meta or {}).get("race") or {}
+    return race.get("format") == "duel" or os.path.basename(name or "").startswith("duel_")
+
+
+def youtube_rows(path=None):
+    """posts.csv rows that are live YouTube posts (failed ones left out). Missing/empty CSV -> []."""
     path = path or os.path.join(DONE, "posts.csv")
-    out = Counter()
+    out = []
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f:
             for row in csv.DictReader(f):
                 if row.get("service") == "youtube" and not (row.get("status") or "").startswith("failed"):
-                    try:
-                        out[day_of(row)] += 1
-                    except (KeyError, ValueError):
-                        pass
+                    out.append(row)
     return out
+
+
+def youtube_counts(path=None, classic_only=False):
+    """Counter of local date -> YouTube posts on that day (classic_only: only non-duel videos)."""
+    out = Counter()
+    for row in youtube_rows(path):
+        if classic_only and is_duel(row.get("file")):
+            continue
+        try:
+            out[day_of(row)] += 1
+        except (KeyError, ValueError):
+            pass
+    return out
+
+
+def youtube_slots(path=None):
+    """dueAt times (UTC ISO, to the minute) already taken by YouTube posts."""
+    return {row["due_at"][:16] for row in youtube_rows(path) if row.get("due_at")}
+
+
+def next_youtube_time(after, slots, counts, cap, used):
+    """First slot time at or after `after` on a day with fewer than `cap` YouTube posts and no
+    YouTube post at that minute. Used to move a duel's YouTube copy off a full day."""
+    times = sorted(tuple(int(x) for x in s.split(":")) for s in slots.split(","))
+    day = after.date()
+    for _ in range(366):
+        if not cap or counts[day] < cap:
+            for h, m in times:
+                t = datetime(day.year, day.month, day.day, h, m).astimezone()
+                if t >= after and utc(t)[:16] not in used:
+                    return t
+        day += timedelta(days=1)
+    raise RuntimeError("no free YouTube slot in the next year")
+
+
+def plan_youtube(chans, when, day, duel, counts, classic, cap, classic_cap, slots, used):
+    """Where a video goes: (channels, YouTube time, message or None).
+    Classic: normal cap, plus at most classic_cap classics a day (-1 = no limit).
+    Duel (scheduled only): never skips YouTube; on a full day its YouTube copy moves to the next day with room."""
+    use, msg = pick_channels(chans, day, counts, cap)
+    has_yt = any(c["service"] == "youtube" for c in chans)
+    if not has_yt:
+        return use, when, None
+    if duel and when is not None and (msg or utc(when)[:16] in used):
+        yt_when = next_youtube_time(when, slots, counts, cap, used)
+        why = f"{day:%Y-%m-%d} is full" if msg else "that minute already has a YouTube post"
+        return chans, yt_when, f"  youtube: {why}, duel moved to {yt_when:%a %d %b %H:%M}"
+    if not duel and not msg and classic_cap >= 0 and classic[day] >= classic_cap:
+        msg = f"  youtube: SKIPPED (classic, {classic[day]}/{classic_cap} classic YouTube posts already on {day:%Y-%m-%d})"
+        return [c for c in chans if c["service"] != "youtube"], when, msg
+    if not duel and not msg and when is not None and utc(when)[:16] in used:
+        msg = f"  youtube: SKIPPED (classic, a moved duel already has YouTube at {when:%a %d %b %H:%M})"
+        return [c for c in chans if c["service"] != "youtube"], when, msg
+    return use, when, msg
 
 
 def pick_channels(chans, day, counts, cap):
@@ -227,6 +290,8 @@ def main():
     ap.add_argument("--file", help="post this mp4 (needs its .meta.json) instead of queue/; it isn't moved")
     ap.add_argument("--yt-per-day", type=int, default=YT_PER_DAY,
                     help=f"max YouTube posts per calendar day, then skip YouTube (default {YT_PER_DAY}, 0 = no cap)")
+    ap.add_argument("--yt-classic-per-day", type=int, default=YT_CLASSIC_PER_DAY,
+                    help=f"max classic (non-duel) YouTube posts per day (default {YT_CLASSIC_PER_DAY}, -1 = no limit)")
     ap.add_argument("--dry-run", action="store_true", help="list what would be posted, send nothing")
     args = ap.parse_args()
 
@@ -249,6 +314,8 @@ def main():
     failed = False
     slots = slot_times(args.slots, used_slots())
     yt = youtube_counts()
+    ytc = youtube_counts(classic_only=True)
+    yt_used = youtube_slots()
     for mp4, meta_path in todo:
         with open(meta_path, encoding="utf-8") as f:
             meta = json.load(f)
@@ -256,13 +323,23 @@ def main():
         when = next(slots) if args.queue else None
         at = f" at {when:%a %d %b %H:%M}" if when else ""
         day = when.date() if when else datetime.now().date()
-        use, skipped = pick_channels(chans, day, yt, args.yt_per_day)
+        duel = is_duel(name, meta)
+        use, yt_when, skipped = plan_youtube(chans, when, day, duel, yt, ytc, args.yt_per_day,
+                                             args.yt_classic_per_day, args.slots, yt_used)
+        yt_day = yt_when.date() if yt_when else day
+
+        def count_yt():
+            yt[yt_day] += 1
+            if not duel:
+                ytc[yt_day] += 1
+            if yt_when:
+                yt_used.add(utc(yt_when)[:16])
         print(f"{'would post' if args.dry_run else 'post'} as {how}{at}: {name}  {meta['title']}")
         if skipped:
             print(skipped)
         if args.dry_run:
             if any(c["service"] == "youtube" for c in use):
-                yt[day] += 1
+                count_yt()
             continue
         if not use:
             print("  nothing to post to for this video: left where it is")
@@ -271,10 +348,11 @@ def main():
         rows, ok = [], True
         for c in use:
             try:
-                p = bf.post(c, asset, meta, draft=not args.queue, due=utc(when) if when else None)
+                at_c = yt_when if c["service"] == "youtube" else when
+                p = bf.post(c, asset, meta, draft=not args.queue, due=utc(at_c) if at_c else None)
                 print(f"  {c['service']}: {p['status']} {p.get('dueAt') or ''}")
                 if c["service"] == "youtube":
-                    yt[day] += 1
+                    count_yt()
                 rows.append([datetime.now().isoformat(timespec="seconds"), name, c["service"], c["name"],
                              p["id"], p["status"], p.get("dueAt") or "", meta["title"]])
             except RuntimeError as e:
