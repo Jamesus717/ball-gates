@@ -306,6 +306,8 @@ def main():
     ap.add_argument("--slots", default=SLOTS, help=f"posting times, local, comma separated (default {SLOTS})")
     ap.add_argument("--limit", type=int, default=0, help="post at most this many videos (default: all)")
     ap.add_argument("--only", choices=SERVICES, help="post to just this service")
+    ap.add_argument("--skip", action="append", choices=SERVICES, default=[],
+                    help="never post to this service (repeatable), e.g. --skip tiktok while posting it by hand")
     ap.add_argument("--file", help="post this mp4 (needs its .meta.json) instead of queue/; it isn't moved")
     ap.add_argument("--yt-per-day", type=int, default=YT_PER_DAY,
                     help=f"max YouTube posts per calendar day, then skip YouTube (default {YT_PER_DAY}, 0 = no cap)")
@@ -327,6 +329,7 @@ def main():
     org, chans = bf.org_and_channels()
     if args.only:
         chans = [c for c in chans if c["service"] == args.only]
+    chans = [c for c in chans if c["service"] not in args.skip]
     if not chans:
         raise SystemExit("no connected TikTok / Instagram / YouTube channels in Buffer")
     how = "queue" if args.queue else "draft"
