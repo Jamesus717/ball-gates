@@ -63,9 +63,10 @@ def make_gates(a_counts, tilt, scale):
     return gates
 
 
-def run(i, rule, start, seed, gates, cap=MAX_LEN * 1.6):
-    """Progress trace of one column on its own (as in batch.lane_run), or None if slower than cap."""
-    lane, trace, events = Lane(i, rule, start, seed, gates, n=2), [], []
+def run(i, rule, start, seed, gates, cap=MAX_LEN * 1.6, n=2):
+    """Progress trace of one column on its own (as in batch.lane_run), or None if slower than cap.
+    n: columns in the race (2 = 1v1, 3 = 1v1v1), which sets the column width and ball size."""
+    lane, trace, events = Lane(i, rule, start, seed, gates, n=n), [], []
     while lane.done_at is None:
         t = (len(trace) + 1) * DT
         if t > cap:

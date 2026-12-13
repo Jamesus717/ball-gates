@@ -64,7 +64,7 @@ python upload.py                 # upload queue/ to YouTube as private, move to 
 - **Drafts by default**: approve them in Buffer. `--queue` schedules each video at the next free slot (12:00, 17:00, 20:00 local; change with `--slots`), the same time on every channel. `--dry-run` to check first.
 - Needs `BUFFER_API_KEY=...` in `.env` (gitignored). The key needs the `assets:write` and `assets:read` scopes.
 - Buffer free plan: 3 channels, 10 scheduled posts per channel at a time (drafts don't count).
-- Done videos move to `posted/`, logged in `posted/posts.csv` (also how it knows which slots are taken). `run_daily.bat` runs `batch.py --count 3`, `batch.py --count 1 --format duel`, then `buffer_post.py --queue` (slots 12:00, 15:00, 17:00, 20:00), every day at 09:00 from Task Scheduler.
+- Done videos move to `posted/`, logged in `posted/posts.csv` (also how it knows which slots are taken). `run_daily.bat` (Windows, Task Scheduler 09:00) still runs the old classic + duel mix. On the Linux server `run_daily.sh` runs `batch.py --daily 3` then `buffer_post.py --queue --slots 12:00,17:00,20:00`.
 - **YouTube cap:** YouTube only takes about 3 uploads a day, so once a day (local date of the post's slot) already has 3 YouTube posts in `posts.csv`, later videos that day skip YouTube (logged as `youtube: SKIPPED ...`) and still go to TikTok and Instagram. Change it with `--yt-per-day N` (0 = no cap). Tests: `python -m pytest`.
 
 ## Files
@@ -101,7 +101,14 @@ python upload.py                 # upload queue/ to YouTube as private, move to 
 - A missing or broken `themes.json`, or an unknown theme name in it, falls back to dark/light and never stops the daily run. `--theme NAME` forces one look.
 - The theme is saved in the race JSON (re-renders match), in `.meta.json` under `"race"`, in the variety history and in **`posted/themes.csv`** (one line per video: made, video file, format, theme, scheme, title). The video file name matches `posted/posts.csv`, so views can be compared per theme.
 
-## 1v1 maths races (one a day in the daily run)
+## Formats (formats/) and the daily run
+- Each kind of video is one file in `formats/` that sets `FORMAT = Format(name, prefix, slot, make)`. `batch.py --daily 3` picks 3 DIFFERENT formats at random from there (not yesterday's where possible; the picks are kept in `posted/daily_formats.json`) and makes one of each. Now: `duel`, `trio`, `rings`. Classic is still `batch.py --count N`.
+- To add a format: copy `formats/rings.py`, write its simulation (a `to_dict()`/`from_dict()` JSON that `gate_video.render` can draw, like `gate_rings.py`), set a new `prefix` and `slot`, and it is found automatically. Every non-classic format goes to YouTube first in `buffer_post.py` (3 a day cap, classic max 1).
+- Linux: `gate_draw.font()` uses the Noto variable fonts (`/usr/share/fonts/google-noto-vf/`) when the Segoe UI files are missing.
+- `--format trio`: 1v1v1 maths race (`gate_trio.py`), three lanes, three rules, e.g. "Factorial Ball vs 2 Tripling Balls vs 30 Fibonacci Balls". Same spoken title card, tuned so all three finish within about 1.5 s with lead changes.
+- `--format rings`: "Escape the rings" (`gate_rings.py`). One ball falls inside rotating rings, each with a gap. Slipping through a gap breaks the ring and every ball multiplies; the counter climbs and the video ends on a FINAL COUNT card. 16 to 34 s, deterministic from the seed saved in the JSON.
+
+## 1v1 maths races
 ```
 python batch.py --count 2 --format duel --out C:\temp\duels
 ```
