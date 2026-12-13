@@ -30,7 +30,6 @@ MATCHUPS = [          # the ones tried out that reliably finish close with lead 
     ("1v1 Primes", "1v1 Fibonacci", "1v1 +10"),
     ("1v1 Primes", "1v1 Tripling", "1v1 +100"),
     ("1v1 Tripling", "1v1 Doubling", "1v1 +10"),
-    ("1v1 Factorial", "1v1 Doubling", "1v1 +10"),
 ]
 MIN_LEN, MAX_LEN = 18, 42
 PACK = 1.5               # 3rd place finishes within this many seconds of the winner
