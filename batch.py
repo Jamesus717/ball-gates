@@ -34,7 +34,12 @@ formats. The theme goes into the race JSON, the .meta.json ("race": {"theme": ..
 and THEMES_LOG (posted/themes.csv: one line per video), so views can be compared later.
 
 --format duel makes 1v1 maths races instead ("Factorial Ball vs 20 Fibonacci Balls", gate_duels.py),
-with a spoken title card (gate_voice.py). The daily run makes one a day.
+with a spoken title card (gate_voice.py). --format trio makes 1v1v1 maths races ("Factorial Ball vs
+2 Tripling Balls vs 30 Fibonacci Balls", gate_trio.py), also with a spoken title card. --format rings
+makes "Escape the rings": a ball multiplies as it breaks rotating rings, and the video asks how many
+balls there are at the end (gate_rings.py). Each format is one file in formats/ (see
+formats/__init__.py). --daily N picks N different formats from there at random, avoiding yesterday's
+(posted/daily_formats.json); the daily run is "batch.py --daily 3".
 """
 import argparse
 import itertools
@@ -46,8 +51,8 @@ from datetime import date, datetime, timedelta
 
 import csv
 
-import gate_duels
 import gate_video
+from formats import REGISTRY
 from gate_draw import THEMES as LOOKS
 from gate_rules import FAMILIES, FAMILY_OF
 from gate_sim import DT, Lane, Race, random_gates
@@ -58,7 +63,8 @@ HISTORY = os.path.join(HERE, "posted", "variety_history.json")
 THEMES_LOG = os.path.join(HERE, "posted", "themes.csv")
 THEMES_CONFIG = os.path.join(HERE, "themes.json")
 DEFAULT_THEMES = ("dark", "light")
-FORMATS = ("classic", "duel")
+FORMATS = ("classic",) + tuple(REGISTRY)       # formats/*.py add the rest
+DAILY_LOG = os.path.join(HERE, "posted", "daily_formats.json")   # which formats each day's run picked
 KEEP_DAYS = 7                    # no repeat of a gate layout or scheme + families within this many days
 REST_DAYS = 2                    # rules sit out this many days after being used
 
@@ -92,20 +98,7 @@ Which number did you pick? Comment it before the end!
 
 #shorts #maths #satisfying #simulation #ballrace"""
 TAGS = ["ball race", "maths", "math", "satisfying", "simulation", "which wins", "shorts"]
-DUEL_TITLES = [
-    "{title}: who wins?",
-    "{title}. Which one breaks every gate first?",
-    "{title}! Pick one before the drop",
-    "Can the {a} Ball beat {crowd} {b} Balls?",
-]
-DUEL_DESCRIPTION = """1v1 maths race: {title}. Both race down through 6 gates and every bounce knocks hits off the gate. When a gate breaks, the column's rule kicks in:
-{left}: {left_rule}
-{right}: {right_rule}
 
-Who did you pick? Comment before the end!
-
-#shorts #maths #satisfying #simulation #ballrace"""
-DUEL_TAGS = TAGS + ["1v1", "maths race", "factorial", "fibonacci", "exponential growth"]
 
 
 def load_history(path, today):
@@ -208,21 +201,6 @@ def log_theme(path, stem, fmt, theme, scheme, title):
             w.writerow(["made", "video", "format", "theme", "scheme", "title"])
         w.writerow([datetime.now().isoformat(timespec="seconds"), os.path.basename(stem) + ".mp4", fmt, theme,
                     scheme, title])
-
-
-def duel_metadata(duel, rng):
-    left, right = duel["names"]
-    a = left.removesuffix(" Ball").removesuffix(" Balls")
-    crowd, b = right.split(" ", 1)
-    b = b.removesuffix(" Balls")
-    title = ""
-    for t in rng.sample(DUEL_TITLES, len(DUEL_TITLES)):
-        title = t.format(title=duel["title"], a=a, b=b, crowd=crowd)
-        if len(title) <= 90:
-            break
-    desc = DUEL_DESCRIPTION.format(title=duel["title"], left=left, right=right, left_rule=duel["rules"][0],
-                                   right_rule=duel["rules"][1])
-    return {"title": f"{title} #shorts", "description": desc, "tags": DUEL_TAGS}
 
 
 def resting_rules(history, today):
@@ -492,6 +470,60 @@ def metadata(spec, rng):
     return {"title": f"{title} #shorts", "description": DESCRIPTION.format(lanes=lanes), "tags": TAGS}
 
 
+class Ctx:
+    """What a format's make() gets: the random generator, today's choices and emit() to finish a video."""
+
+    def __init__(self, rng, args, n, theme, history, history_path, themes_path, today, fmt):
+        self.rng, self.args, self.n, self.theme, self.today, self.fmt = rng, args, n, theme, today, fmt
+        self.history, self.history_path, self.themes_path = history, history_path, themes_path
+
+    def record(self, scheme, spec, gates):
+        return record(self.today, scheme, spec, gates, self.theme, self.fmt)
+
+    def emit(self, scheme, data, meta, race_info, hist, lines=()):
+        """Write <fmt>_<stamp>_<n>.json, render it, write .meta.json, then the history and the themes log."""
+        prefix = REGISTRY[self.fmt].prefix
+        stem = os.path.join(self.args.out, datetime.now().strftime(prefix + "%Y-%m-%d_%H%M%S") + f"_{self.n + 1}")
+        with open(stem + ".json", "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+        print(f"video {self.n + 1} [{self.fmt}, {self.theme}]: " + (lines[0] if lines else ""))
+        for ln in lines[1:]:
+            print("  " + ln)
+        gate_video.render(stem + ".json")
+        meta["race"] = {"scheme": scheme, "theme": self.theme, "format": self.fmt, **race_info}
+        with open(stem + ".meta.json", "w", encoding="utf-8") as f:
+            json.dump(meta, f, indent=2)
+        self.history.append(hist)
+        save_history(self.history_path, self.history)
+        log_theme(self.themes_path, stem, self.fmt, self.theme, scheme, meta["title"])
+        print(f"  title: {meta['title']}")
+
+
+def pick_daily(rng, k, today, path=None):
+    """k different formats from the registry, avoiding the ones the previous run used where there is room."""
+    path = path or DAILY_LOG
+    pool = [n for n, f in REGISTRY.items() if f.daily]
+    if k > len(pool):
+        raise SystemExit(f"--daily {k}: only {len(pool)} formats registered ({', '.join(pool)})")
+    log = {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            log = json.load(f)
+    except (OSError, ValueError):
+        pass
+    before = [d for d in sorted(log) if d < today.isoformat()]
+    last = set(log[before[-1]]) if before else set()
+    fresh = [n for n in pool if n not in last]
+    picks = rng.sample(fresh, min(k, len(fresh)))
+    if len(picks) < k:                                  # not enough new ones: top up with yesterday's
+        picks += rng.sample([n for n in pool if n in last], k - len(picks))
+    log[today.isoformat()] = picks
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({d: log[d] for d in sorted(log)[-30:]}, f, indent=1)
+    return picks
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--count", type=int, default=3, help="videos to make (default 3)")
@@ -502,7 +534,11 @@ def main():
     ap.add_argument("--theme", choices=sorted(LOOKS),
                     help="make every video this theme (default: themes.json: a trial's rotation, else half dark, half light)")
     ap.add_argument("--format", choices=FORMATS, default="classic",
-                    help="classic = 4 columns (default, the daily run); duel = 1v1 maths race")
+                    help="classic = 4 columns (default); duel = 1v1 maths race; trio = 1v1v1 maths race; "
+                         "rings = escape the rings (--daily N picks N different formats at random)")
+    ap.add_argument("--daily", type=int, metavar="N",
+                    help="make N videos, each a DIFFERENT format picked at random from the formats/ registry "
+                         "(not repeating yesterday's picks where possible); overrides --format and --count")
     args = ap.parse_args()
     rng = random.Random(args.seed)
     os.makedirs(args.out, exist_ok=True)
@@ -513,15 +549,21 @@ def main():
     history = load_history(history_path, today)
     order = rng.sample(SCHEMES, len(SCHEMES))
     themes, trial_start = load_theme_plan(today)
-    for n in range(args.count):
+    if args.daily:
+        jobs = pick_daily(rng, args.daily, today, DAILY_LOG if in_queue else os.path.join(args.out, "daily_formats.json"))
+        print("daily formats: " + ", ".join(jobs))
+    else:
+        jobs = [args.format] * args.count
+    for n, fmt in enumerate(jobs):
+        slot = REGISTRY[fmt].slot if fmt != "classic" else n
         if args.theme:
             theme = args.theme
-        elif trial_start:                  # the day's slot order: classic videos 0, 1, 2 ..., then the duel run
-            theme = trial_theme(themes, trial_start, today, n + (3 if args.format == "duel" else 0))
+        elif trial_start:                  # the day's slot order: classic videos 0, 1, 2 ..., then each format's own slot
+            theme = trial_theme(themes, trial_start, today, slot)
         else:
             theme = pick_theme(rng, history, themes)
-        if args.format == "duel":
-            make_duel(rng, args, n, theme, history, history_path, themes_path, today)
+        if fmt != "classic":
+            REGISTRY[fmt].make(Ctx(rng, args, n, theme, history, history_path, themes_path, today, fmt))
             continue
         want = args.scheme or order[n % len(order)]
         found = find_race(rng, args.tries, want, history, today)
@@ -546,36 +588,6 @@ def main():
         save_history(history_path, history)
         log_theme(themes_path, stem, "classic", theme, scheme, meta["title"])
         print(f"  title: {meta['title']}")
-
-
-def make_duel(rng, args, n, theme, history, history_path, themes_path, today):
-    """One 1v1 maths race video: a matchup not used this week if there is one, tuned close, rendered."""
-    recent = {tuple(r["rules"]) for r in history if r.get("format") == "duel"}
-    fresh = [m for m in gate_duels.MATCHUPS if (m[1], m[4]) not in recent] or gate_duels.MATCHUPS
-    found = None
-    for m in rng.sample(fresh, len(fresh)):
-        found = gate_duels.find_duel(rng, tries=4, matchup=m)
-        if found:
-            break
-    if not found:
-        print(f"video {n + 1}: no close 1v1 found, skipping")
-        return
-    spec, seed, gates, duel, info = found
-    stem = os.path.join(args.out, datetime.now().strftime("duel_%Y-%m-%d_%H%M%S") + f"_{n + 1}")
-    race = Race(spec, seed, gates, "duel", {"theme": theme, "format": "duel", "duel": duel})
-    with open(stem + ".json", "w", encoding="utf-8") as f:
-        json.dump(race.to_dict(), f, indent=2)
-    print(f"video {n + 1} [duel, {theme}]: {duel['title']}  {info}")
-    print("  gate hits: " + ", ".join(f"{g['hits']:,}" for g in gates))
-    gate_video.render(stem + ".json")
-    meta = duel_metadata(duel, rng)
-    meta["race"] = {"scheme": "duel", "theme": theme, "format": "duel", "matchup": duel["title"], **info}
-    with open(stem + ".meta.json", "w", encoding="utf-8") as f:
-        json.dump(meta, f, indent=2)
-    history.append(record(today, "duel", spec, gates, theme, "duel"))
-    save_history(history_path, history)
-    log_theme(themes_path, stem, "duel", theme, "duel", meta["title"])
-    print(f"  title: {meta['title']}")
 
 
 if __name__ == "__main__":

@@ -16,6 +16,13 @@ def yt_row(d, hour, file):
     return ["2026-12-10T09:00:00", file, "youtube", "c", "id", "scheduled", due(d, hour), "t"]
 
 
+def test_other_formats_are_priority_too():
+    for fmt in ("trio", "rings", "someday"):
+        assert bp.is_duel(f"queue/{fmt}_2026-12-13_1.mp4")
+        assert bp.is_duel("x.mp4", {"race": {"format": fmt}})
+    assert not bp.is_duel("queue/short_2026-12-13_1.mp4")
+
+
 def test_is_duel():
     assert bp.is_duel("queue/duel_2026-12-11_1.mp4")
     assert bp.is_duel("x.mp4", {"race": {"format": "duel"}})

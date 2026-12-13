@@ -24,7 +24,8 @@ YouTube cap: the channel only takes about 3 uploads a day, so once a calendar
 day (local) already has YT_PER_DAY YouTube posts in posted/posts.csv, later
 videos for that day skip YouTube and still go to TikTok and Instagram
 (--yt-per-day N to change it, 0 = no cap).
-Duels come first on YouTube: a 1v1 duel never skips YouTube. If its slot's day is
+Duels (and every other non-classic format: 1v1v1 trios, rings, anything new in formats/) come first
+on YouTube: such a video never skips YouTube. If its slot's day is
 full, its YouTube copy goes out at the next slot on a day with room (TikTok and
 Instagram keep the normal slot). Classic races get at most YT_CLASSIC_PER_DAY of
 a day's YouTube posts (--yt-classic-per-day N, -1 = no limit), so YouTube is
@@ -173,9 +174,14 @@ def day_of(row):
 
 
 def is_duel(name, meta=None):
-    """True for a 1v1 duel video: its meta says so, or its file name starts with duel_."""
+    """True for a priority (non-classic) video: a duel, trio, rings or any later format. Its meta format
+    says so, else its file name does (classic videos are short_*; every other format has its own prefix)."""
     race = (meta or {}).get("race") or {}
-    return race.get("format") == "duel" or os.path.basename(name or "").startswith("duel_")
+    fmt = race.get("format")
+    if fmt:
+        return fmt != "classic"
+    base = os.path.basename(name or "")
+    return bool(base) and not base.startswith("short_") and "_" in base
 
 
 def youtube_rows(path=None):

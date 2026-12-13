@@ -14,7 +14,7 @@ import time
 import wave
 
 RATE = 22050
-VERSION = 3   # bump after changing a sound so the cached files are rebuilt
+VERSION = 4   # bump after changing a sound so the cached files are rebuilt
 FOLDER = os.path.join(tempfile.gettempdir(), f"ball_gates_sounds_v{VERSION}")
 
 # pentatonic notes so everything sounds fine together
@@ -72,7 +72,7 @@ def save(name, samples):
     return path
 
 
-NAMES = [f"tick{c}" for c in range(4)] + [f"break{g}" for g in range(6)] +     ["finish", "podium", "go", "count", "lead", "crack", "boom"]
+NAMES = [f"tick{c}" for c in range(4)] + [f"break{g}" for g in range(6)] +     ["finish", "podium", "go", "count", "lead", "crack", "boom", "burst"]
 
 
 def thump(freq=70, dur=0.35, vol=0.7):
@@ -126,11 +126,15 @@ def build():
     # 1v1 title card "VS": deep boom
     files["boom"] = save("boom", mix(thump(48, 0.8, vol=0.9), noise(0.4, vol=0.35, decay=9, lowpass=0.12),
                                      tone(PENTA[0] / 2, 0.7, vol=0.3, decay=5)))
+    # escape the rings: the balls multiply, a quick rising sparkle
+    files["burst"] = save("burst", mix(noise(0.2, vol=0.2, decay=16, lowpass=0.25),
+                                       *[tone(PENTA[i], 0.22, vol=0.2, decay=10) for i in (5, 7, 9, 11)],
+                                       offsets=[0, 0.0, 0.04, 0.08, 0.12]))
     return files
 
 
 # ---- playback -------------------------------------------------------------
-VOICES = {"tick": 6, "break": 3, "finish": 3, "podium": 1, "go": 1, "count": 1, "lead": 1, "crack": 2, "boom": 1}
+VOICES = {"tick": 6, "break": 3, "finish": 3, "podium": 1, "go": 1, "count": 1, "lead": 1, "crack": 2, "boom": 1, "burst": 2}
 
 
 class Sounds:

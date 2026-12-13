@@ -30,6 +30,9 @@ BALL_R = 7
 # 1v1 races (2 wide columns, gate_duels.py): bigger balls and more of them on screen
 DUEL_BALL_R = 13
 DUEL_MAX_VISIBLE = 140
+# 1v1v1 races (3 columns): in between
+TRIO_BALL_R = 10
+TRIO_MAX_VISIBLE = 110
 DT = 1 / 60          # physics step (also the video frame time)
 TICK_GAP = 0.15      # bounce sound at most this often per column
 # ---------------------------------------------------------------------------
@@ -103,12 +106,12 @@ class Lane:
     """One column: its balls, gates and count."""
 
     def __init__(self, i, rule_name, start, seed, gates=None, n=4):
-        """n: columns in the race. 4 = the normal race, 2 = a 1v1 (wider columns, bigger balls)."""
+        """n: columns in the race. 4 = the normal race, 3 = a 1v1v1, 2 = a 1v1 (wider columns, bigger balls)."""
         self.i, self.name, self.start, self.seed = i, rule_name, start, seed
         self.gates = gates or NORMAL_GATES
         self.rule = RULE_BY_NAME[rule_name][2]
-        self.r = BALL_R if n > 2 else DUEL_BALL_R
-        self.max_visible = MAX_VISIBLE if n > 2 else DUEL_MAX_VISIBLE
+        self.r, self.max_visible = ((BALL_R, MAX_VISIBLE) if n > 3 else (TRIO_BALL_R, TRIO_MAX_VISIBLE) if n == 3
+                                    else (DUEL_BALL_R, DUEL_MAX_VISIBLE))
         self.x0, self.x1 = column_x(i, n)
         self.cx = (self.x0 + self.x1) / 2
         self.gate_y = [TOP + SPAN * (g + 1) for g in range(GATES)]

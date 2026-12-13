@@ -90,6 +90,7 @@ TITLE = "WHICH NUMBER WINS?"
 PICK = "PICK 1, 2, 3 OR 4!"
 HOOK = "ONLY ONE BREAKS ALL 6 GATES FIRST"
 DUEL_TAG = "1V1 MATHS RACE"
+TRIO_TAG = "1V1V1 MATHS RACE"
 LEAD_HOLD = 0.3          # seconds a column must stay in front before it counts as the new leader
 LEAD_MIN = 0.15          # gates of progress before anyone counts as leading
 CONFETTI = ["#ffd54a", "#ffffff", "#ff5c7a", "#3ec5ff", "#5cf2a4", "#d59bff"]
@@ -103,6 +104,11 @@ SHAKE_LEAD = 2.0
 
 CARD_TOP = 300           # header cards sit between here and TOP
 FONTS = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
+# Linux (no Segoe/Consolas, which we never copy): the Noto variable fonts, with the weight set per name
+NOTO = "/usr/share/fonts/google-noto-vf"
+NOTO_FONTS = {"seguibl.ttf": ("NotoSans[wght].ttf", 900), "segoeuib.ttf": ("NotoSans[wght].ttf", 700),
+              "seguisb.ttf": ("NotoSans[wght].ttf", 600), "segoeui.ttf": ("NotoSans[wght].ttf", 400),
+              "consolab.ttf": ("NotoSansMono[wght].ttf", 700)}
 _fonts = {}
 
 
@@ -134,11 +140,22 @@ def ease_back(t):
     return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2
 
 
+def load_font(file, px):
+    """The Windows font if it's installed, else the Noto variable font that stands in for it."""
+    path = os.path.join(FONTS, file)
+    if os.path.exists(path) or file not in NOTO_FONTS:
+        return ImageFont.truetype(path, px)
+    noto, weight = NOTO_FONTS[file]
+    f = ImageFont.truetype(os.path.join(NOTO, noto), px)
+    f.set_variation_by_axes([weight])
+    return f
+
+
 def font(file, px):
     px = max(8, int(px) // 2 * 2)                      # even sizes only, so animated text doesn't make 100s of fonts
     key = (file, px)
     if key not in _fonts:
-        _fonts[key] = ImageFont.truetype(os.path.join(FONTS, file), px)
+        _fonts[key] = load_font(file, px)
     return _fonts[key]
 
 
@@ -181,7 +198,7 @@ def count_text(n):
 def sound_name(kind, i, g):
     """The gate_sounds name for a race event, or None."""
     return {"tick": f"tick{i}", "break": f"break{min(g, 5)}", "finish": "finish", "podium": "podium",
-            "count": "count", "go": "go", "lead": "lead", "crack": "crack", "vs": "boom"}.get(kind)
+            "count": "count", "go": "go", "lead": "lead", "crack": "crack", "vs": "boom", "burst": "burst"}.get(kind)
 
 
 def lane_name(race, i):
@@ -343,6 +360,40 @@ def duel_intro(img, race, left, elapsed, total, th):
                fill=th["text"], anchor="mm", stroke_width=6, stroke_fill=th["ink"])
     if left <= 3:
         countdown(d, left, TOP + 930, 190, th)
+    return img
+
+
+def trio_intro(img, race, left, elapsed, total, th):
+    """The 1v1v1 title card: three names with VS between them, in step with the voice-over."""
+    veil(img, th)
+    d = ImageDraw.Draw(img)
+    duel = race.extra["duel"]
+    d.text((W / 2, TOP + 50), TRIO_TAG, font=font("seguibl.ttf", 44), fill=th["hook"], anchor="mm",
+           stroke_width=5, stroke_fill=th["ink"])
+    beats = (0.0, total * 0.30, total * 0.58)                  # names 1, 2, 3 (roughly when the voice says them)
+    for i in range(3):
+        y = TOP + 170 + 230 * i
+        t = elapsed - beats[i]
+        if t < 0:
+            continue
+        s = ease_back(t / 0.3)
+        c = th["colours"][i]
+        name = duel["names"][i].upper()
+        d.text((W / 2, y), name, font=fit(d, name, "seguibl.ttf", int(92 * s), W - 2 * PAD - 20), fill=ink_of(th, c),
+               anchor="mm", stroke_width=8, stroke_fill=th["ink"])
+        rule = duel["rules"][i]
+        d.text((W / 2, y + 72), rule, font=fit(d, rule, "segoeuib.ttf", int(36 * s), W - 2 * PAD), fill=th["text"],
+               anchor="mm", stroke_width=4, stroke_fill=th["ink"])
+        if i:
+            s2 = ease_back(t / 0.25) * (1 + 0.04 * math.sin(elapsed * 2 * math.pi * 1.5))
+            d.text((W / 2, y - 115), "VS", font=font("seguibl.ttf", int(84 * s2)), fill=th["hook"], anchor="mm",
+                   stroke_width=7, stroke_fill=th["ink"])
+    if elapsed > beats[2] + 0.4:
+        q = "WHO WINS?"
+        d.text((W / 2, TOP + 830), q, font=font("seguibl.ttf", int(76 * ease_back((elapsed - beats[2] - 0.4) / 0.3))),
+               fill=th["text"], anchor="mm", stroke_width=6, stroke_fill=th["ink"])
+    if left <= 3:
+        countdown(d, left, TOP + 960, 170, th)
     return img
 
 
@@ -649,7 +700,8 @@ class Show:
             events = []
             if self.beeps and (left % per == 0 or self.f == 0) and left <= 3 * per:
                 events.append(("count", -1, 0))
-            if duel and self.f == round(self.intro_frames * 0.28):
+            if duel and (self.f == round(self.intro_frames * 0.28) or
+                         len(race.lanes) == 3 and self.f == round(self.intro_frames * 0.55)):
                 events.append(("vs", -1, 0))
             self.f += 1
             if self.f == self.intro_frames:
@@ -832,7 +884,9 @@ class Show:
         img = draw_frame(self.base, self.race, self.looks, self.th, self.banner(), alpha, self.end)
         if self.f < self.intro_frames:
             left, elapsed = (self.intro_frames - self.f) * DT, self.f * DT
-            if self.race.extra.get("duel"):
+            if self.race.extra.get("duel") and len(self.race.lanes) == 3:
+                img = trio_intro(img, self.race, left, elapsed, self.intro_frames * DT, self.th)
+            elif self.race.extra.get("duel"):
                 img = duel_intro(img, self.race, left, elapsed, self.intro_frames * DT, self.th)
             else:
                 img = draw_intro(img, self.race, left, elapsed, self.th)
