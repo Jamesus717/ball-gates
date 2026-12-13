@@ -55,6 +55,7 @@ YT_CATEGORY = "24"   # Entertainment
 SERVICES = ("tiktok", "instagram", "youtube")
 SLOTS = "12:00,17:00,20:00"
 LEAD = timedelta(minutes=20)        # never schedule closer than this to now
+OTHER_PER_DAY = 1                   # TikTok / Instagram posts per calendar day (keeps each under Buffer's 10 scheduled)
 YT_PER_DAY = 3                      # YouTube uploads allowed per calendar day (local)
 YT_CLASSIC_PER_DAY = 1              # of those, at most this many classic races: duels do better there
 
@@ -184,6 +185,18 @@ def is_duel(name, meta=None):
     return bool(base) and not base.startswith("short_") and "_" in base
 
 
+def service_counts(service, path=None):
+    """Counter of local date -> live (not failed) posts on that day for one service."""
+    path = path or os.path.join(DONE, "posts.csv")
+    out = Counter()
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                if row.get("service") == service and not (row.get("status") or "").startswith("failed"):
+                    out[day_of(row)] += 1
+    return out
+
+
 def youtube_rows(path=None):
     """posts.csv rows that are live YouTube posts (failed ones left out). Missing/empty CSV -> []."""
     path = path or os.path.join(DONE, "posts.csv")
@@ -298,6 +311,8 @@ def main():
                     help=f"max YouTube posts per calendar day, then skip YouTube (default {YT_PER_DAY}, 0 = no cap)")
     ap.add_argument("--yt-classic-per-day", type=int, default=YT_CLASSIC_PER_DAY,
                     help=f"max classic (non-duel) YouTube posts per day (default {YT_CLASSIC_PER_DAY}, -1 = no limit)")
+    ap.add_argument("--other-per-day", type=int, default=OTHER_PER_DAY,
+                    help=f"max TikTok and max Instagram posts per calendar day (default {OTHER_PER_DAY}, 0 = no cap)")
     ap.add_argument("--dry-run", action="store_true", help="list what would be posted, send nothing")
     args = ap.parse_args()
 
@@ -322,6 +337,7 @@ def main():
     yt = youtube_counts()
     ytc = youtube_counts(classic_only=True)
     yt_used = youtube_slots()
+    other = {s: service_counts(s) for s in SERVICES if s != "youtube"}
     for mp4, meta_path in todo:
         with open(meta_path, encoding="utf-8") as f:
             meta = json.load(f)
@@ -333,6 +349,9 @@ def main():
         use, yt_when, skipped = plan_youtube(chans, when, day, duel, yt, ytc, args.yt_per_day,
                                              args.yt_classic_per_day, args.slots, yt_used)
         yt_day = yt_when.date() if yt_when else day
+        capped = [c["service"] for c in use if c["service"] in other and args.other_per_day
+                  and other[c["service"]][day] >= args.other_per_day]
+        use = [c for c in use if c["service"] not in capped]
 
         def count_yt():
             yt[yt_day] += 1
@@ -343,9 +362,14 @@ def main():
         print(f"{'would post' if args.dry_run else 'post'} as {how}{at}: {name}  {meta['title']}")
         if skipped:
             print(skipped)
+        for svc in capped:
+            print(f"  {svc}: SKIPPED ({other[svc][day]}/{args.other_per_day} {svc} posts already on {day:%Y-%m-%d})")
         if args.dry_run:
             if any(c["service"] == "youtube" for c in use):
                 count_yt()
+            for c in use:
+                if c["service"] in other:
+                    other[c["service"]][day] += 1
             continue
         if not use:
             print("  nothing to post to for this video: left where it is")
@@ -359,9 +383,16 @@ def main():
                 print(f"  {c['service']}: {p['status']} {p.get('dueAt') or ''}")
                 if c["service"] == "youtube":
                     count_yt()
+                elif c["service"] in other:
+                    other[c["service"]][day] += 1
                 rows.append([datetime.now().isoformat(timespec="seconds"), name, c["service"], c["name"],
                              p["id"], p["status"], p.get("dueAt") or "", meta["title"]])
             except RuntimeError as e:
+                if "scheduled posts limit" in str(e).lower():          # channel full: skip it, don't retry the video
+                    print(f"  {c['service']}: SKIPPED (Buffer queue full)")
+                    rows.append([datetime.now().isoformat(timespec="seconds"), name, c["service"], c["name"],
+                                 "", "failed: skipped, queue full", "", meta["title"]])
+                    continue
                 failed = True
                 print(f"  {c['service']}: FAILED {e}")
                 rows.append([datetime.now().isoformat(timespec="seconds"), name, c["service"], c["name"],
