@@ -14,6 +14,7 @@ import hashlib
 import os
 import subprocess
 import tempfile
+import time
 import wave
 
 import imageio_ffmpeg
@@ -55,7 +56,14 @@ def to_wav(src, dst):
 def edge(text, out):
     import edge_tts                                         # optional: only needed for this engine
     mp3 = out + ".mp3"
-    asyncio.run(asyncio.wait_for(edge_tts.Communicate(text, EDGE_VOICE, rate="+8%").save(mp3), 30))
+    for attempt in range(3):                                # the online service fails now and then: retry
+        try:
+            asyncio.run(asyncio.wait_for(edge_tts.Communicate(text, EDGE_VOICE, rate="+8%").save(mp3), 30))
+            break
+        except Exception:
+            if attempt == 2:
+                raise
+            time.sleep(3)
     ok = to_wav(mp3, out)
     os.remove(mp3)
     return ok
