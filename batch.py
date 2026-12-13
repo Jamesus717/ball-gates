@@ -535,7 +535,7 @@ def main():
                     help="make every video this theme (default: themes.json: a trial's rotation, else half dark, half light)")
     ap.add_argument("--format", choices=FORMATS, default="classic",
                     help="classic = 4 columns (default); duel = 1v1 maths race; trio = 1v1v1 maths race; "
-                         "rings = escape the rings (the daily run makes one duel, one trio, one rings)")
+                         "rings = escape the rings (--daily N picks N different formats at random)")
     ap.add_argument("--daily", type=int, metavar="N",
                     help="make N videos, each a DIFFERENT format picked at random from the formats/ registry "
                          "(not repeating yesterday's picks where possible); overrides --format and --count")
@@ -555,7 +555,7 @@ def main():
     else:
         jobs = [args.format] * args.count
     for n, fmt in enumerate(jobs):
-        slot = REGISTRY[fmt].slot + (0 if args.daily else n) if fmt != "classic" else n
+        slot = REGISTRY[fmt].slot if fmt != "classic" else n
         if args.theme:
             theme = args.theme
         elif trial_start:                  # the day's slot order: classic videos 0, 1, 2 ..., then each format's own slot
