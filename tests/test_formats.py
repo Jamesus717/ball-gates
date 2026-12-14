@@ -6,7 +6,7 @@ from formats import REGISTRY
 
 
 def test_registry_has_the_formats():
-    assert {"duel", "trio", "rings"} <= set(REGISTRY)
+    assert {"duel", "trio", "rings", "floatrings", "focus", "flood"} <= set(REGISTRY)
     assert len({f.slot for f in REGISTRY.values()}) == len(REGISTRY)
     assert len({f.prefix for f in REGISTRY.values()}) == len(REGISTRY)
 

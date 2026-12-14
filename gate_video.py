@@ -105,19 +105,27 @@ def sound_of(kind, i, g):
     return name, 2 ** (TICK_STEPS[min(g, 5)] / 12) if kind == "tick" else 1.0
 
 
+# formats with their own simulation and drawing: format -> (module, sim class, show class)
+SIMS = {"rings": ("gate_rings", "Rings", "RingsShow"),
+        "floatrings": ("gate_rings", "FloatRings", "FloatRingsShow"),
+        "focus": ("gate_focus", "Focus", "FocusShow"),
+        "flood": ("gate_flood", "Flood", "FloodShow")}
+
+
 def render(json_path, intro=INTRO):
     with open(json_path, encoding="utf-8") as f:
         data = json.load(f)
-    rings = data.get("format") == "rings"
-    if rings:                                            # escape-the-rings: its own simulation and drawing
-        import gate_rings
-        race, slow = gate_rings.Rings.from_dict(data), None
+    own = SIMS.get(data.get("format"))
+    if own:
+        import importlib
+        mod = importlib.import_module(own[0])
+        race, slow = getattr(mod, own[1]).from_dict(data), None
     else:
         race = Race.from_dict(data)
         slow = slow_window(data)
     mp4 = json_path[:-5] + ".mp4"
     tmp_video, tmp_audio = mp4 + ".video.mp4", mp4 + ".audio.wav"
-    duel, voice = None if rings else race.extra.get("duel"), None
+    duel, voice = None if own else race.extra.get("duel"), None
     if duel and intro:                                   # the title card lasts as long as the voice reading it
         spoken = gate_voice.speak(duel["voice"])
         if spoken:
@@ -126,7 +134,7 @@ def render(json_path, intro=INTRO):
             print(f"voice-over: {spoken[2]}, {spoken[1]:.1f}s")
         else:
             intro = max(intro, 3.5)                      # silent: a little longer to read it
-    show = gate_rings.RingsShow(race, intro) if rings else Show(race, intro, beeps=not duel)
+    show = getattr(mod, own[2])(race, intro) if own else Show(race, intro, beeps=not duel)
     sounds = [] if intro else [(0.0, "go", 1.0)]
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -178,7 +186,7 @@ def render(json_path, intro=INTRO):
         raise SystemExit("ffmpeg failed adding the sound")
     with open(json_path, encoding="utf-8") as f:                # add results if the game hadn't finished yet
         data = json.load(f)
-    if "results" not in data and race.placed:               # (same for the rings: results = final ball count)
+    if "results" not in data and race.placed:               # (same for formats with their own sim)
         data = race.to_dict()
         with open(json_path, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=2)
