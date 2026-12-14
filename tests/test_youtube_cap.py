@@ -101,4 +101,4 @@ def test_cap_zero_means_no_cap():
 
 
 def test_default_cap_is_three():
-    assert bp.YT_PER_DAY == 3
+    assert bp.YT_PER_DAY == 2

@@ -56,7 +56,8 @@ SERVICES = ("tiktok", "instagram", "youtube")
 SLOTS = "12:00,17:00,20:00"
 LEAD = timedelta(minutes=20)        # never schedule closer than this to now
 OTHER_PER_DAY = 1                   # TikTok / Instagram posts per calendar day (keeps each under Buffer's 10 scheduled)
-YT_PER_DAY = 3                      # YouTube uploads allowed per calendar day (local)
+YT_PER_DAY = 2                      # YouTube uploads per calendar day (local): YouTube itself allows max 2 scheduled
+YT_DAY_FULL = "maximum number of posts youtube allows"   # YouTube's error when a day is already full
 YT_CLASSIC_PER_DAY = 1              # of those, at most this many classic races: duels do better there
 
 
@@ -382,7 +383,23 @@ def main():
         for c in use:
             try:
                 at_c = yt_when if c["service"] == "youtube" else when
-                p = bf.post(c, asset, meta, draft=not args.queue, due=utc(at_c) if at_c else None)
+                for _ in range(7):
+                    try:
+                        p = bf.post(c, asset, meta, draft=not args.queue, due=utc(at_c) if at_c else None)
+                        break
+                    except RuntimeError as e:
+                        if not (c["service"] == "youtube" and at_c and YT_DAY_FULL in str(e).lower()):
+                            raise
+                        # YouTube says that day is full (posts we don't know about): mark it full, try the next day
+                        cap = args.yt_per_day or YT_PER_DAY
+                        full = at_c.date()
+                        yt[full] = max(yt[full], cap)
+                        nxt = datetime(full.year, full.month, full.day).astimezone() + timedelta(days=1)
+                        yt_when = at_c = next_youtube_time(nxt, args.slots, yt, cap, yt_used)
+                        yt_day = yt_when.date()
+                        print(f"  youtube: {full:%Y-%m-%d} full on YouTube, moved to {yt_when:%a %d %b %H:%M}")
+                else:
+                    raise RuntimeError("YouTube full on 7 days in a row")
                 print(f"  {c['service']}: {p['status']} {p.get('dueAt') or ''}")
                 if c["service"] == "youtube":
                     count_yt()
