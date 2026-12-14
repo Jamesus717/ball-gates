@@ -102,11 +102,13 @@ python upload.py                 # upload queue/ to YouTube as private, move to 
 - The theme is saved in the race JSON (re-renders match), in `.meta.json` under `"race"`, in the variety history and in **`posted/themes.csv`** (one line per video: made, video file, format, theme, scheme, title). The video file name matches `posted/posts.csv`, so views can be compared per theme.
 
 ## Formats (formats/) and the daily run
-- Each kind of video is one file in `formats/` that sets `FORMAT = Format(name, prefix, slot, make)`. `batch.py --daily 3` picks 3 DIFFERENT formats at random from there (not yesterday's where possible; the picks are kept in `posted/daily_formats.json`) and makes one of each. Now: `duel`, `trio`, `rings`. Classic is still `batch.py --count N`.
+- Each kind of video is one file in `formats/` that sets `FORMAT = Format(name, prefix, slot, make)`. `batch.py --daily 3` picks 3 DIFFERENT formats at random from there (not yesterday's where possible; the picks are kept in `posted/daily_formats.json`) and makes one of each. Now: `duel`, `trio`, `rings`, `mystery`, `sorting`. Classic is still `batch.py --count N`.
 - To add a format: copy `formats/rings.py`, write its simulation (a `to_dict()`/`from_dict()` JSON that `gate_video.render` can draw, like `gate_rings.py`), set a new `prefix` and `slot`, and it is found automatically. Every non-classic format goes to YouTube first in `buffer_post.py` (3 a day cap, classic max 1).
 - Linux: `gate_draw.font()` uses the Noto variable fonts (`/usr/share/fonts/google-noto-vf/`) when the Segoe UI files are missing.
 - `--format trio`: 1v1v1 maths race (`gate_trio.py`), three lanes, three rules, e.g. "Factorial Ball vs 2 Tripling Balls vs 30 Fibonacci Balls". Same spoken title card, tuned so all three finish within about 1.5 s with lead changes.
 - `--format rings`: "Escape the rings" (`gate_rings.py`). One ball falls inside rotating rings, each with a gap. Slipping through a gap breaks the ring and every ball multiplies; the counter climbs and the video ends on a FINAL COUNT card. 16 to 34 s, deterministic from the seed saved in the JSON.
+- `--format mystery`: "Mystery drawing" (`gate_mystery.py`). A chain of spinning circles (a Fourier series) draws one of 37 of our own outlines (`gate_shapes.py`), first with 4 circles, then 12, then 90; the end card names it. The title never does. Shapes used in the last 7 days are skipped.
+- `--format sorting`: "Sorting race" (`gate_sorting.py`). 4 of 9 sorting algorithms sort the same 44 balls at the same operations per second; the start is random, nearly sorted or only 5 sizes (not the same as last time). Only races with a clear winner between 10.5 s and the 23 s end are used.
 
 ## 1v1 maths races
 ```
