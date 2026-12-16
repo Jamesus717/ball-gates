@@ -5,7 +5,7 @@
 # Drop --queue to send drafts for approval instead. To change how many, edit DAILY below.
 set -u
 cd "$(dirname "$0")" || exit 1
-DAILY=3
+DAILY=2
 PY=./.venv/bin/python
 [ -x "$PY" ] || PY=python3
 {
