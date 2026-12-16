@@ -67,6 +67,17 @@ python upload.py                 # upload queue/ to YouTube as private, move to 
 - Done videos move to `posted/`, logged in `posted/posts.csv` (also how it knows which slots are taken). `run_daily.bat` (Windows, Task Scheduler 09:00) still runs the old classic + duel mix. On the Linux server `run_daily.sh` runs `batch.py --daily 3` then `buffer_post.py --queue --slots 12:00,17:00,20:00`.
 - **YouTube cap:** YouTube only takes about 3 uploads a day, so once a day (local date of the post's slot) already has 3 YouTube posts in `posts.csv`, later videos that day skip YouTube (logged as `youtube: SKIPPED ...`) and still go to TikTok and Instagram. Change it with `--yt-per-day N` (0 = no cap). Tests: `python -m pytest`.
 
+## Views per format (`stats.py`)
+- `python stats.py` reads every post in `posted/posts.csv`, asks Buffer for its numbers (views, likes, comments, shares, reach, watch time) and prints one table per service with a row per format: videos, median views at about 48 h and 7 days, median and mean views now, likes per 1k views, best video.
+- **Read only:** it only sends GraphQL queries, never a mutation. Same `BUFFER_API_KEY` as `buffer_post.py`, no new key.
+- Every run saves `posted/stats/<date>.csv` (one row per post). Buffer only gives today's totals, so the "48h" (36-72 h after posting) and "7d" (6-9 days) columns come from whichever saved reading is nearest that age. **Run it daily** and they fill in.
+- `--json` for other scripts, `--no-save` to skip the snapshot, `--offline` to re-read the snapshots without calling Buffer.
+- Format = `race.format` in the video's `.meta.json` in `posted/`, else the file name (`short_` = classic, `duel_`, `trio_`, `flood_`, `rings_`...).
+- Posts under 24 h old stay out of the "now" columns. TikTok readings from Buffer are all 0 so far: Buffer doesn't seem to get TikTok's numbers.
+- **Schedule it** (not in `run_daily.sh` yet): once a day is enough, Buffer refreshes the numbers about daily. `crontab -e` and add
+  `30 8 * * * cd /home/james/ball-gates && ./.venv/bin/python stats.py >> stats.log 2>&1`
+  or add `"$PY" stats.py` as the last line inside the `{ ... }` block of `run_daily.sh`.
+
 ## Files
 
 | File | What |
@@ -77,6 +88,7 @@ python upload.py                 # upload queue/ to YouTube as private, move to 
 | `gate_draw.py` | Draws each 1080x1920 frame, shared by the game and the video: change the look here |
 | `gate_sounds.py` | Sounds and volume |
 | `gate_video.py` | Replays a saved race to MP4 |
+| `stats.py` | Views per format from Buffer's numbers, snapshots in `posted/stats/` |
 | `gate_duels.py` | 1v1 maths races: matchups and the gate tuning that makes them close |
 | `gate_voice.py` | Spoken 1v1 title card (edge-tts if installed, else the Windows voices, else silent) |
 | `races/` | Saved races (small JSON: rules, start balls, seed) |
@@ -102,11 +114,14 @@ python upload.py                 # upload queue/ to YouTube as private, move to 
 - The theme is saved in the race JSON (re-renders match), in `.meta.json` under `"race"`, in the variety history and in **`posted/themes.csv`** (one line per video: made, video file, format, theme, scheme, title). The video file name matches `posted/posts.csv`, so views can be compared per theme.
 
 ## Formats (formats/) and the daily run
-- Each kind of video is one file in `formats/` that sets `FORMAT = Format(name, prefix, slot, make)`. `batch.py --daily 3` picks 3 DIFFERENT formats at random from there (not yesterday's where possible; the picks are kept in `posted/daily_formats.json`) and makes one of each. Now: `duel`, `trio`, `rings`, `mystery`, `sorting`. Classic is still `batch.py --count N`.
-- To add a format: copy `formats/rings.py`, write its simulation (a `to_dict()`/`from_dict()` JSON that `gate_video.render` can draw, like `gate_rings.py`), set a new `prefix` and `slot`, and it is found automatically. Every non-classic format goes to YouTube first in `buffer_post.py` (3 a day cap, classic max 1).
+- Each kind of video is one file in `formats/` that sets `FORMAT = Format(name, prefix, slot, make)`. `batch.py --daily 3` picks 3 DIFFERENT formats at random from there (not yesterday's where possible; the picks are kept in `posted/daily_formats.json`) and makes one of each. Now: `duel`, `trio`, `rings`, `floatrings`, `focus`, `flood`, `mystery`, `sorting`. Classic is still `batch.py --count N`.
+- To add a format: copy `formats/rings.py`, write its simulation (a `to_dict()`/`from_dict()` JSON that `gate_video.render` can draw, like `gate_rings.py`), set a new `prefix` and `slot`, add it to `SIMS` in `gate_video.py` (format -> module, sim class, show class), and it is found automatically. Every non-classic format goes to YouTube first in `buffer_post.py` (3 a day cap, classic max 1).
 - Linux: `gate_draw.font()` uses the Noto variable fonts (`/usr/share/fonts/google-noto-vf/`) when the Segoe UI files are missing.
 - `--format trio`: 1v1v1 maths race (`gate_trio.py`), three lanes, three rules, e.g. "Factorial Ball vs 2 Tripling Balls vs 30 Fibonacci Balls". Same spoken title card, tuned so all three finish within about 1.5 s with lead changes.
 - `--format rings`: "Escape the rings" (`gate_rings.py`). One ball falls inside rotating rings, each with a gap. Slipping through a gap breaks the ring and every ball multiplies; the counter climbs and the video ends on a FINAL COUNT card. 16 to 34 s, deterministic from the seed saved in the JSON.
+- `--format floatrings`: the rings with zero or low gravity (0, 6 or 12%). The balls ricochet round until one slips out; when the last ring breaks, gravity switches back on and the crowd rains down.
+- `--format focus`: "Ellipse vs stadium" (`gate_focus.py`). About 200 balls burst from one focus of an ellipse at the same speed and all meet again at the other focus, 4 to 5 times. Then the same burst in a stadium never regroups. End card: meetings in each shape.
+- `--format flood`: "Will the water reach the bottom?" (`gate_flood.py`). Water fills a grid of open cells (about 59% open, near the tipping point) from the top. Seeds are picked for a late breakthrough or a near miss, about half each. YES / NO end card.
 - `--format mystery`: "Mystery drawing" (`gate_mystery.py`). A chain of spinning circles (a Fourier series) draws one of 37 of our own outlines (`gate_shapes.py`), first with 4 circles, then 12, then 90; the end card names it. The title never does. Shapes used in the last 7 days are skipped.
 - `--format sorting`: "Sorting race" (`gate_sorting.py`). 4 of 9 sorting algorithms sort the same 44 balls at the same operations per second; the start is random, nearly sorted or only 5 sizes (not the same as last time). Only races with a clear winner between 10.5 s and the 23 s end are used.
 

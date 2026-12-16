@@ -34,7 +34,7 @@ FINAL_RANGE = (200, 1300)
 TICK_GAP = 0.09
 TITLE = "ESCAPE THE RINGS"
 HOOK = "HOW MANY BALLS AT THE END?"
-EXTRA_KEYS = ("theme", "format")
+EXTRA_KEYS = ("theme", "format", "gravity")
 SHAKE_BREAK = [2.5, 3.5, 4.5, 5.5, 6.5, 8, 9.5, 11]
 
 
@@ -66,6 +66,7 @@ def make_layout(rng):
 
 class Rings:
     """The simulation. step() = one 1/60 s; events are (kind, ring, ring) like the ball gates' events."""
+    FORMAT = "rings"
 
     def __init__(self, seed, rings, extra=None):
         self.seed, self.rings = seed, [dict(r) for r in rings]
@@ -78,8 +79,13 @@ class Rings:
         self.last_tick = -1.0
         self.placed, self.done_at = False, None
         self.r = ball_radius(1)
+        self.gravity = float(self.extra.get("gravity", GRAVITY))   # while rings are left; the bowl always has full gravity
         self.balls = []
-        self.add(CX, CY - 8, self.rng.uniform(-60, 60), 0.0)
+        if self.gravity < GRAVITY * 0.5:                  # floaty: the first ball needs a push to get going
+            a = self.rng.uniform(0, 2 * math.pi)
+            self.add(CX, CY, VMIN * math.cos(a), VMIN * math.sin(a))
+        else:
+            self.add(CX, CY - 8, self.rng.uniform(-60, 60), 0.0)
         self.hit = 0.0                        # drawing: how hard the ring was just hit
 
     def add(self, x, y, vx, vy):
@@ -112,8 +118,9 @@ class Rings:
             hit = 0.0
             crossed = None
             heap = min(260.0, r * 1.7 * math.sqrt(len(self.balls)))
+            g = self.gravity if ring else GRAVITY
             for b in self.balls:
-                b.vy += GRAVITY * dt
+                b.vy += g * dt
                 b.x += b.vx * dt
                 b.y += b.vy * dt
                 dx, dy = b.x - CX, b.y - CY
@@ -176,7 +183,7 @@ class Rings:
         return events
 
     def to_dict(self):
-        d = {"format": "rings", "seed": self.seed, "rings": self.rings}
+        d = {"format": self.FORMAT, "seed": self.seed, "rings": self.rings}
         d.update(self.extra)
         if self.placed:
             d["results"] = {"balls": len(self.balls), "time": round(self.done_at, 3)}
@@ -187,9 +194,9 @@ class Rings:
         return cls(d["seed"], d["rings"], {k: d[k] for k in EXTRA_KEYS if k in d})
 
 
-def run(seed, rings, cap=60.0):
+def run(seed, rings, cap=60.0, cls=None, extra=None):
     """Headless: play the whole thing. Returns (seconds to the last break, final balls, break times) or None."""
-    sim = Rings(seed, rings)
+    sim = (cls or Rings)(seed, rings, extra)
     while not sim.placed:
         sim.step()
         if sim.t > cap:
@@ -197,13 +204,13 @@ def run(seed, rings, cap=60.0):
     return sim.done_at, len(sim.balls), list(sim.broke_at)
 
 
-def find_rings(rng, tries=24):
+def find_rings(rng, tries=24, cls=None, extra=None):
     """A layout whose race lasts LEN_RANGE seconds with no ring taking forever. Returns (seed, rings, info) or None."""
     best = None
     for _ in range(tries):
         seed = rng.randrange(10**9)
         rings = make_layout(rng)
-        out = run(seed, rings, LEN_RANGE[1] + 2)
+        out = run(seed, rings, LEN_RANGE[1] + 2, cls, extra)
         if not out:
             continue
         length, balls, times = out
@@ -224,6 +231,7 @@ def find_rings(rng, tries=24):
 # ---- drawing ---------------------------------------------------------------------------------------------
 class RingsShow:
     """A Rings sim plus everything needed to draw it. advance() = one physics step, frame() = the picture."""
+    TITLE, HOOK = TITLE, HOOK
 
     def __init__(self, sim, intro=0.0, theme=None, beeps=True):
         self.race = sim
@@ -319,6 +327,7 @@ class RingsShow:
             R = ring["r"]
             d.ellipse([CX - R, CY - R, CX + R, CY + R], outline=th["grid"], width=2)
         # title with a glow, like the other formats
+        TITLE = self.title_text()
         tf = fit(d, TITLE, "seguibl.ttf", 80, W - 2 * 40)
         glow = Image.new("L", (W, 320), 0)
         ImageDraw.Draw(glow).text((W / 2, 190), TITLE, font=tf, fill=150 if th["haze"] == "screen" else 210, anchor="mm",
@@ -514,16 +523,22 @@ class RingsShow:
         img.paste(shade, (0, 0), shade)
         d = ImageDraw.Draw(img)
         s = ease_back(elapsed / 0.35)
-        lines, f = gd.wrap(d, HOOK, "seguibl.ttf", int(100 * max(0.1, s)), 2 * wall - 160, lines=2)
+        lines, f = gd.wrap(d, self.HOOK, "seguibl.ttf", int(100 * max(0.1, s)), 2 * wall - 160, lines=2)
         y = CY - 280
         for line in lines:
             d.text((W / 2, y), line, font=f, fill=th["hook"], anchor="mm", stroke_width=7, stroke_fill=th["ink"])
             y += f.size * 1.1
         if elapsed > 0.5:
-            sub = f"{len(self.race.rings)} rings. Every ring multiplies the balls."
+            sub = self.sub_text()
             d.text((W / 2, CY - 60), sub, font=fit(d, sub, "segoeuib.ttf", 40, 2 * wall - 160), fill=th["text"], anchor="mm",
                    stroke_width=4, stroke_fill=th["ink"])
         gd.countdown(d, left, CY + 150, 300, th)
+
+    def title_text(self):
+        return self.TITLE
+
+    def sub_text(self):
+        return f"{len(self.race.rings)} rings. Every ring multiplies the balls."
 
     def camera(self, img):
         zoom = self.punch * self.punch_env() if self.punch else 0.0
@@ -536,3 +551,42 @@ class RingsShow:
         z = 1 + zoom + max(abs(dx) / px, abs(dy) / (H - py)) + 0.001
         return img.transform((W, H), Image.AFFINE, (1 / z, 0, px - (px + dx) / z, 0, 1 / z, py - (py + dy) / z),
                              resample=Image.BILINEAR)
+
+
+# ---- low / zero gravity ----------------------------------------------------------------------------------
+FLOAT_GRAVITY = (0.0, 0.0, 0.06, 0.12)      # share of normal gravity while rings are left (0 = zero gravity)
+
+
+class FloatRings(Rings):
+    """The same rings with (almost) no gravity: the balls fly in straight lines and ricochet round the ring
+    until one slips out. When the last ring breaks, gravity switches back on and the whole crowd rains down."""
+    FORMAT = "floatrings"
+
+    def __init__(self, seed, rings, extra=None):
+        extra = dict(extra or {})
+        extra.setdefault("gravity", 0.0)
+        super().__init__(seed, rings, extra)
+
+
+class FloatRingsShow(RingsShow):
+    HOOK = "NO GRAVITY. HOW MANY BALLS AT THE END?"
+
+    def title_text(self):
+        return "ZERO GRAVITY RINGS" if self.race.gravity == 0 else "LOW GRAVITY RINGS"
+
+    def sub_text(self):
+        g = self.race.gravity / GRAVITY
+        what = "zero gravity" if g == 0 else f"{round(g * 100)}% gravity"
+        return f"{len(self.race.rings)} rings, {what}. Every ring multiplies the balls."
+
+    def header(self, d, sim):
+        super().header(d, sim)
+        th = self.th
+        if sim.broken < len(sim.rings):
+            g = sim.gravity / GRAVITY
+            txt = "GRAVITY: OFF" if g == 0 else f"GRAVITY: {round(g * 100)}%"
+            col = th["dim"]
+        else:
+            txt, col = "GRAVITY: ON!", th["down"]
+        d.text((W / 2, 566), txt, font=font("segoeuib.ttf", 34), fill=col, anchor="mm", stroke_width=3,
+               stroke_fill=th["ink"])
