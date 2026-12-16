@@ -107,6 +107,8 @@ def sound_of(kind, i, g):
 
 # formats with their own simulation and drawing: format -> (module, sim class, show class)
 SIMS = {"rings": ("gate_rings", "Rings", "RingsShow"),
+        "mystery": ("gate_mystery", "Mystery", "MysteryShow"),
+        "sorting": ("gate_sorting", "Sorting", "SortingShow"),
         "floatrings": ("gate_rings", "FloatRings", "FloatRingsShow"),
         "focus": ("gate_focus", "Focus", "FocusShow"),
         "flood": ("gate_flood", "Flood", "FloodShow"),

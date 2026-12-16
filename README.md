@@ -114,7 +114,7 @@ python upload.py                 # upload queue/ to YouTube as private, move to 
 - The theme is saved in the race JSON (re-renders match), in `.meta.json` under `"race"`, in the variety history and in **`posted/themes.csv`** (one line per video: made, video file, format, theme, scheme, title). The video file name matches `posted/posts.csv`, so views can be compared per theme.
 
 ## Formats (formats/) and the daily run
-- Each kind of video is one file in `formats/` that sets `FORMAT = Format(name, prefix, slot, make)`. `batch.py --daily 3` picks 3 DIFFERENT formats at random from there (not yesterday's where possible; the picks are kept in `posted/daily_formats.json`) and makes one of each. Now: `duel`, `trio`, `rings`, `floatrings`, `focus`, `flood`. Classic is still `batch.py --count N`.
+- Each kind of video is one file in `formats/` that sets `FORMAT = Format(name, prefix, slot, make)`. `batch.py --daily 3` picks 3 DIFFERENT formats at random from there (not yesterday's where possible; the picks are kept in `posted/daily_formats.json`) and makes one of each. Now: `duel`, `trio`, `rings`, `floatrings`, `focus`, `flood`, `mystery`, `sorting`. Classic is still `batch.py --count N`.
 - To add a format: copy `formats/rings.py`, write its simulation (a `to_dict()`/`from_dict()` JSON that `gate_video.render` can draw, like `gate_rings.py`), set a new `prefix` and `slot`, add it to `SIMS` in `gate_video.py` (format -> module, sim class, show class), and it is found automatically. Every non-classic format goes to YouTube first in `buffer_post.py` (3 a day cap, classic max 1).
 - Linux: `gate_draw.font()` uses the Noto variable fonts (`/usr/share/fonts/google-noto-vf/`) when the Segoe UI files are missing.
 - `--format trio`: 1v1v1 maths race (`gate_trio.py`), three lanes, three rules, e.g. "Factorial Ball vs 2 Tripling Balls vs 30 Fibonacci Balls". Same spoken title card, tuned so all three finish within about 1.5 s with lead changes.
@@ -122,6 +122,8 @@ python upload.py                 # upload queue/ to YouTube as private, move to 
 - `--format floatrings`: the rings with zero or low gravity (0, 6 or 12%). The balls ricochet round until one slips out; when the last ring breaks, gravity switches back on and the crowd rains down.
 - `--format focus`: "Ellipse vs stadium" (`gate_focus.py`). About 200 balls burst from one focus of an ellipse at the same speed and all meet again at the other focus, 4 to 5 times. Then the same burst in a stadium never regroups. End card: meetings in each shape.
 - `--format flood`: "Will the water reach the bottom?" (`gate_flood.py`). Water fills a grid of open cells (about 59% open, near the tipping point) from the top. Seeds are picked for a late breakthrough or a near miss, about half each. YES / NO end card.
+- `--format mystery`: "Mystery drawing" (`gate_mystery.py`). A chain of spinning circles (a Fourier series) draws one of 37 of our own outlines (`gate_shapes.py`), first with 4 circles, then 12, then 90; the end card names it. The title never does. Shapes used in the last 7 days are skipped.
+- `--format sorting`: "Sorting race" (`gate_sorting.py`). 4 of 9 sorting algorithms sort the same 44 balls at the same operations per second; the start is random, nearly sorted or only 5 sizes (not the same as last time). Only races with a clear winner between 10.5 s and the 23 s end are used.
 
 ## 1v1 maths races
 ```
