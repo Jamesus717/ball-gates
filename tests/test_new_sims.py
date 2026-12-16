@@ -47,3 +47,32 @@ def test_floatrings_keeps_its_gravity():
     assert d["format"] == "floatrings" and d["gravity"] == 0.0
     again = play(gate_rings.FloatRings.from_dict(d))
     assert again.gravity == 0.0 and again.to_dict()["results"] == d["results"]
+
+
+def test_galton_close_and_replays():
+    import gate_galton
+    seed, knobs, info = gate_galton.find_galton(random.Random(4))
+    sim = play(gate_galton.Galton(seed, knobs, {"format": "galton"}))
+    d = sim.to_dict()
+    assert sim.placed and 1 <= d["results"]["margin"] <= 4 and sum(sim.counts) == knobs["n"]
+    assert abs(sum(sim.expected()) - 1) < 1e-9
+    assert play(gate_galton.Galton.from_dict(d)).to_dict() == d
+
+
+def test_ramps_close_race_and_bowl_meets():
+    import gate_ramps
+    seed, knobs, info = gate_ramps.find_ramps(random.Random(5))
+    sim = play(gate_ramps.Ramps(seed, knobs, {"format": "ramps"}))
+    d = sim.to_dict()
+    assert sim.placed and d["results"]["winner"] != "STRAIGHT"
+    assert d["results"]["bowl_meetings"] == knobs["meets"]
+    assert play(gate_ramps.Ramps.from_dict(d)).to_dict() == d
+
+
+def test_chaos_splits_in_range_and_replays():
+    import gate_chaos
+    seed, knobs, info = gate_chaos.find_chaos(random.Random(6))
+    sim = play(gate_chaos.Chaos(seed, knobs, {"format": "chaos"}))
+    d = sim.to_dict()
+    assert sim.placed and 7.0 <= sim.split_at <= 16.0
+    assert play(gate_chaos.Chaos.from_dict(d)).to_dict() == d

@@ -109,7 +109,10 @@ def sound_of(kind, i, g):
 SIMS = {"rings": ("gate_rings", "Rings", "RingsShow"),
         "floatrings": ("gate_rings", "FloatRings", "FloatRingsShow"),
         "focus": ("gate_focus", "Focus", "FocusShow"),
-        "flood": ("gate_flood", "Flood", "FloodShow")}
+        "flood": ("gate_flood", "Flood", "FloodShow"),
+        "galton": ("gate_galton", "Galton", "GaltonShow"),
+        "ramps": ("gate_ramps", "Ramps", "RampsShow"),
+        "chaos": ("gate_chaos", "Chaos", "ChaosShow")}
 
 
 def render(json_path, intro=INTRO):
