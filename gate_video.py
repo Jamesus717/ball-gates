@@ -114,7 +114,10 @@ SIMS = {"rings": ("gate_rings", "Rings", "RingsShow"),
         "flood": ("gate_flood", "Flood", "FloodShow"),
         "galton": ("gate_galton", "Galton", "GaltonShow"),
         "ramps": ("gate_ramps", "Ramps", "RampsShow"),
-        "chaos": ("gate_chaos", "Chaos", "ChaosShow")}
+        "chaos": ("gate_chaos", "Chaos", "ChaosShow"),
+        "pendwave": ("gate_pendwave", "PendWave", "PendWaveShow"),
+        "jumps": ("gate_jumps", "Jumps", "JumpsShow"),
+        "harmono": ("gate_harmono", "Harmono", "HarmonoShow")}
 
 
 def render(json_path, intro=INTRO):
