@@ -76,3 +76,16 @@ def test_chaos_splits_in_range_and_replays():
     d = sim.to_dict()
     assert sim.placed and 7.0 <= sim.split_at <= 16.0
     assert play(gate_chaos.Chaos.from_dict(d)).to_dict() == d
+
+
+def test_lava_plinko_funnel_close_fair_and_replay():
+    import gate_funnel
+    import gate_lava
+    import gate_plinko
+    for mod, cls, key in ((gate_lava, "Lava", "burn_times"), (gate_plinko, "Plinko", "finish"), (gate_funnel, "Funnel", "finish")):
+        seed, knobs, info = getattr(mod, "find_" + mod.__name__[5:])(random.Random(7))
+        sim = play(getattr(mod, cls)(seed, knobs, {"format": mod.__name__[5:]}), cap=80)
+        d = sim.to_dict()
+        assert sim.placed and d["results"]["winner"] in range(1, 11) and key in d["results"]
+        assert play(getattr(mod, cls).from_dict(d), cap=80).to_dict() == d       # same JSON, same video
+    assert info["margin"] <= 0.4 and sorted(d["results"]["finish"].values())[0] >= 9.0
