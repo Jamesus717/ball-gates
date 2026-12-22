@@ -120,7 +120,10 @@ SIMS = {"rings": ("gate_rings", "Rings", "RingsShow"),
         "harmono": ("gate_harmono", "Harmono", "HarmonoShow"),
         "ants": ("gate_ants", "Ants", "AntsShow"),
         "frost": ("gate_frost", "Frost", "FrostShow"),
-        "shark": ("gate_shark", "Shark", "SharkShow")}
+        "shark": ("gate_shark", "Shark", "SharkShow"),
+        "sandpile": ("gate_sandpile", "Sandpile", "SandpileShow"),
+        "collatz": ("gate_collatz", "Collatz", "CollatzShow"),
+        "primes": ("gate_primes", "Primes", "PrimesShow")}
 
 
 def render(json_path, intro=INTRO):
