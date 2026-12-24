@@ -118,7 +118,7 @@ class Buffer:
 
     def post(self, chan, asset, meta, draft, due=None):
         title = meta["title"]
-        caption = f"{title.replace(' #shorts', '')}\n\nComment your guess before the end!\n\n" \
+        caption = meta.get("caption") or f"{title.replace(' #shorts', '')}\n\nComment your guess before the end!\n\n" \
                   "#maths #satisfying #simulation #ballrace #fyp"
         md = {}
         if chan["service"] == "youtube":
