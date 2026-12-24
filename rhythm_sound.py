@@ -13,6 +13,22 @@ PROGS = [(0, 8, 3, 10), (0, 3, 8, 10), (0, 10, 8, 7), (0, 5, 8, 10)]     # chord
 MAJOR = {3, 8, 10, 5}                            # roots that carry a major chord here
 LANE_NOTES = {2: (12, 19), 3: (12, 24, 19), 4: (12, 15, 19, 22)}  # pluck pitch per column, semitones over the key
 
+# One tune per boss. hook: (beat over two bars, semitones over the key). Drums are beats in a bar.
+TUNES = {
+    "kettlor": dict(key=52, prog=(0, 0, 8, 10), bass=(0, .5, 1, 1.5, 2, 2.5, 3, 3.5), kick=(0, 1, 2, 3), snare=(1, 3), hat=(.5, 1.5, 2.5, 3.5),
+                    chords=(1.5, 3.5), lead=(1, .6, .45, .35, .25, .2), fade=9, up=12, lanes=(12, 15, 19, 22),
+                    hook=((0, 0), (.5, 0), (1, 3), (1.5, 0), (2, 5), (2.5, 3), (3, 0), (4, 0), (4.5, 0), (5, 3), (5.5, 7), (6, 5), (6.5, 3), (7, -2))),
+    "mothlock": dict(key=45, prog=(0, 8, 5, 7), bass=(0, 2.5), kick=(0, 2.5), snare=(2,), hat=(1, 3), chords=(0,),
+                     lead=(1, 0, .5, 0, .3), fade=3, up=36, lanes=(24, 27, 31, 32),
+                     hook=((0, 0), (1.5, 7), (2, 8), (3, 7), (4, 5), (5.5, 3), (6, 2), (7, -1))),
+    "gongzo": dict(key=43, prog=(0, 10, 8, 10), bass=(0, .5, 2, 2.5), kick=(0, .5, 2, 2.5), snare=(1, 3), hat=(), chords=(1, 3), gong=True,
+                   lead=(1, .9, .7, .4, .2), fade=5, up=24, lanes=(12, 17, 19, 24),
+                   hook=((0, 0), (.5, 0), (1, 7), (2, 5), (2.5, 3), (3, 5), (4, 0), (4.5, 0), (5, 10), (6, 7), (7, 5))),
+    "marlina": dict(key=50, prog=(0, 5, 0, 10), bass=(0, .75, 1, 1.75, 2, 2.75, 3, 3.75), kick=(0, 2), snare=(1, 3), hat=(.75, 1.75, 2.75, 3.75),
+                    chords=(0, 2), lead=(1, .8, .9, .5, .6, .3), fade=11, up=24, lanes=(12, 14, 19, 21),
+                    hook=((0, 0), (.75, 2), (1, 3), (1.75, 5), (2, 7), (2.75, 5), (3, 3), (4, 5), (4.75, 7), (5, 9), (5.75, 7), (6, 5), (6.75, 2), (7, 0))),
+}
+
 
 def hz(midi):
     return 440.0 * 2 ** ((midi - 69) / 12)
@@ -69,6 +85,9 @@ def compose(chart, path):
     rng = random.Random(chart["seed"] * 7 + 1)
     key, prog = rng.choice(KEYS), rng.choice(PROGS)
     bass_steps = rng.choice([(0, 1.5, 2, 3.5), (0, .5, 1.5, 2.5, 3), (0, 1, 1.5, 3, 3.5)])
+    tune = TUNES.get(chart.get("tune"))
+    if tune:
+        key, prog = tune["key"], tune["prog"]
     n = int(chart["seconds"] * RATE) + 1
     track = array.array("f", bytes(4 * n))
     cache = {}
@@ -82,6 +101,30 @@ def compose(chart, path):
 
     def claps(t):                                 # these notes clap, so the backing doesn't
         return chart.get("sound") == "clap" or any(a <= t < b for a, b in chart.get("claps", ()))
+
+    def backing(b, t0, spb, level, root, third):
+        """A bar of a boss's own tune. The round intro (level -2) is just the hook and the hats."""
+        for s in tune["hat"] + ((.25, 1.25, 2.25, 3.25) if level >= 3 else ()):
+            put(t0 + s * spb, "hat", lambda: noise(rng, .07, .16, 60, .95))
+        for s, up in tune["hook"]:
+            if int(s // 4) == b % 2:
+                put(t0 + (s % 4) * spb, f"hook{up}", lambda up=up: tone(hz(key + tune["up"] + up), 1.2 if tune["fade"] < 4 else .4, .22,
+                                                                      tune["fade"], tune["lead"]))
+        if level < 0:
+            put(t0, "kick", kick)
+            return
+        for s in tune["kick"]:
+            put(t0 + s * spb, "kick", kick)
+        for s in tune["snare"]:
+            if not claps(t0):
+                put(t0 + s * spb, "clap", lambda: noise(rng, .16, .32, 24, .4))
+        for s in tune["bass"]:
+            put(t0 + s * spb, f"bass{root}", lambda: tone(hz(root - 12 if root > 52 else root), .3, .42, 7, (1, .55, .3, .12)))
+        for s in tune["chords"]:
+            for iv in (12, 12 + third, 19):
+                put(t0 + s * spb, f"chord{root + iv}", lambda iv=iv: tone(hz(root + iv), .4, .1, 6, (1, .5, .33, .25)))
+        if tune.get("gong") and b % 2 == 0:
+            put(t0, "gong", lambda: [sum(x) for x in zip(*(tone(f, 2.2, .16, d, (1,)) for f, d in ((98, 1.2), (147, 1.8), (233, 2.4), (311, 3), (467, 4))))])
 
     bars = chart["bars"]                          # [(start, seconds per beat, level)], level 0 = count-in
     for b, (t0, spb, level) in enumerate(bars):
@@ -98,6 +141,9 @@ def compose(chart, path):
                 put(t0 + k * spb, f"count{k == 3}", lambda k=k: tone(hz(81 if k == 3 else 76), .16, .35, 18, (1, .3)))
                 put(t0 + k * spb, "kick", kick, .7)
             continue
+        if tune:
+            backing(b, t0, spb, level, root, 4 if prog[b % 4] in MAJOR or prog[b % 4] == 7 else 3)
+            continue
         for k in range(4):
             put(t0 + k * spb, "kick", kick)
             put(t0 + (k + .5) * spb, "hat", lambda: noise(rng, .07, .16, 60, .95))
@@ -111,7 +157,7 @@ def compose(chart, path):
         for s in (.5, 1.5, 2.5, 3.5) if level >= 2 else (0, 2):
             for iv in (12, 12 + third, 19):
                 put(t0 + s * spb, f"chord{root + iv}", lambda iv=iv: tone(hz(root + iv), .24, .11, 9, (1, .5, .33, .25)))
-    lanes = LANE_NOTES[chart["lanes"]]
+    lanes = tune["lanes"] if tune else LANE_NOTES[chart["lanes"]]
     for t, lane, dur in chart["notes"]:
         length = round(max(.32, dur + .2), 2)
         smack = claps(t)

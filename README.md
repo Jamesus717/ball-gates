@@ -1,10 +1,10 @@
 # Ball gates
 
-## Boss battles (the daily run)
-`boss.py` makes play-along boss fights on a 3D road. Four rounds, each a different move you can do anywhere (always `toes`,
-`thumb` and `clench`, plus `shoulders` or `winks`): taps, charge-ups, "stay still" attacks, then one side holds while the other taps, then a finisher.
-Bosses, all our own designs: Kettlor, Mothlock, Gongzo, Marlina. To add one: a draw function and an arena in `boss_art.py`
-and an entry in `BOSSES`.
+## Boss battles (by hand for now, not automated: Borty 2026-12-24)
+`boss.py` makes play-along boss fights on a 3D road. Two exercises per boss (`winks`, `thumb`, `clench`, `toes`), each
+shown for a bar before it starts. Four rounds: taps, charge-ups, "stay still" attacks, then one side holds while the other taps, then a finisher.
+Bosses, all our own designs: Kettlor, Mothlock, Gongzo, Marlina. Each has its own tune (`TUNES` in
+`rhythm_sound.py`), speeds and beat patterns. To add one: a draw function and an arena in `boss_art.py`, a tune, an entry in `BOSSES`.
 
     python boss.py --boss gongzo --out samples
 

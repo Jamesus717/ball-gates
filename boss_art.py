@@ -258,27 +258,6 @@ def palace(d, rng):
 
 
 # ---- body moves: what the viewer does ---------------------------------------------------------------------
-def shoulders(press):
-    """You from behind, in a hoodie."""
-    p, hood = Pen(), (120, 96, 200)
-    l, r = 236 - 84 * press[0], 236 - 84 * press[1]
-    body = spline([(130, 460), (128, l + 60), (190, l), (330, lerp(l, 230, .6)), (450, 220), (570, lerp(r, 230, .6)), (710, r), (772, r + 60),
-                   (770, 460), (450, 480)])
-    p.poly(body, hood)
-    p.cel(lambda q: q.poly(body, WHITE, 0), shadow(hood), -20, -8)
-    for x in (250, 650):
-        p.stroke([(x, 300), (x + (450 - x) * .06, 370), (x, 450)], 10)
-    p.oval(450, 146, 106, 116, light(hood))
-    p.cel(lambda q: q.oval(450, 146, 106, 116, WHITE, 0), hood, -16, -14)
-    p.path(spline([(360, 222), (450, 268), (540, 222)], False), 12)
-    p.star(450, 356, 52, YELLOW, 7)
-    for (side, cx, col), k, y in zip(SIDES, press, (l, r)):
-        p.poly(spline([(cx - 66, y + 46), (cx - 50, y - 8), (cx, y - 26), (cx + 50, y - 8), (cx + 66, y + 46), (cx, y + 64)]), col)
-        if k > .8:
-            p.bang(cx, y + 20, 92, 140, (228, 256, 284, 312), col, 13)
-    return p.done()
-
-
 def winks(press):
     p, skin, band = Pen(), (240, 196, 160), (250, 120, 70)
     p.box(100, 40, 800, 470, 190, skin)

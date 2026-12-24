@@ -3,7 +3,7 @@
     python boss.py --daily 2                        # 2 different bosses into queue/ (what run_daily.sh does)
     python boss.py --boss kettlor --out samples
 
-Four rounds, each a different move and harder than the last: taps, then charge-ups, then "stay still" attacks, then
+Two exercises per boss, each shown first. Four rounds, each harder than the last: taps, then charge-ups, then "stay still" attacks, then
 one side holding while the other taps. Then a finisher. Like rhythm.py, one chart drives picture, music and notes.
 """
 import argparse
@@ -23,16 +23,18 @@ from rhythm import H, W, pressed
 
 HORIZON, HIT, FAR = 830, 1270, 4.5
 APPROACH, OUTRO = 1.9, 3.4
-BPM = (102, 108, 114, 120)
 GAP = .24
 COLOURS = {2: (art.RED, art.BLUE), 4: art.FINGERS}
 ROUND_COLOURS = ((60, 215, 130), (255, 205, 50), (255, 140, 40), (255, 70, 90))
-MOVES = {
-    "toes": (lambda k: art.toes(k, ((130, 215, 120), (120, 205, 200))), "CURL YOUR TOES", "KEEP THEM CURLED"),
-    "thumb": (lambda k: art.hand(k, ((60, 90, 200), (240, 196, 160))), "THUMB TO FINGER", "KEEP IT PRESSED"),
-    "clench": (lambda k: art.bear(k, ((186, 124, 80), (62, 70, 130))), "SQUEEZE YOUR GLUTES", "HOLD THE SQUEEZE"),
-    "shoulders": (ba.shoulders, "SHRUG YOUR SHOULDERS", "KEEP IT UP"),
-    "winks": (ba.winks, "WINK", "KEEP IT SHUT"),
+MOVES = {                                                              # draw, what to do, what to do on a long note, lanes, caption
+    "winks": (ba.winks, "WINK", "KEEP IT SHUT", ("LEFT EYE", "RIGHT EYE"),
+              "wink (red = left eye, blue = right eye)"),
+    "thumb": (lambda k: art.hand(k, ((60, 90, 200), (240, 196, 160))), "THUMB TO FINGER", "KEEP IT PRESSED", ("POINT", "MIDDLE", "RING", "PINKY"),
+              "tap your thumb on the finger that matches the colour"),
+    "clench": (lambda k: art.bear(k, ((186, 124, 80), (62, 70, 130))), "SQUEEZE YOUR GLUTES", "HOLD THE SQUEEZE", ("LEFT CHEEK", "RIGHT CHEEK"),
+               "squeeze your glutes (red = left, blue = right)"),
+    "toes": (lambda k: art.toes(k, ((130, 215, 120), (120, 205, 200))), "CURL YOUR TOES", "KEEP THEM CURLED", ("LEFT TOES", "RIGHT TOES"),
+             "curl your toes (red = left foot, blue = right foot)"),
 }
 
 
@@ -41,16 +43,36 @@ def lanes_of(move):
 
 
 BOSSES = {
-    "kettlor": dict(draw=ba.kettlor, name="KETTLOR", arena=ba.teahouse, sky=((60, 14, 30), (190, 60, 40)), floor=(58, 20, 30),
+    "kettlor": dict(draw=ba.kettlor, moves=("winks", "thumb"), bpm=(104, 110, 116, 122),
+                  beats=(((0, 1, 2), (0, 1, 2, 3), (0, 1, 3)),                       # always speeding up, comes in bursts
+                         ((0, 1, 2, 2.5, 3), (0, .5, 1, 2), (0, .5, 1, 2, 3)),
+                         ((0, .5, 1, 1.5, 2), (0, 1, 2, 2.5, 3, 3.5), (0, .5, 1, 2, 2.5, 3)),
+                         ((0, .5, 1, 1.5, 2, 2.5, 3), (0, .5, 1, 2, 2.5, 3, 3.5), (0, 1, 1.5, 2, 2.5, 3, 3.5))),
+                  name="KETTLOR", arena=ba.teahouse, sky=((60, 14, 30), (190, 60, 40)), floor=(58, 20, 30),
                     still="HIS STEAM FEELS YOU MOVE", beaten="KETTLOR IS OFF THE BOIL",
                     titles=["Can you beat Kettlor before he boils over?", "This kettle has never lost a fight"]),
-    "mothlock": dict(draw=ba.mothlock, name="MOTHLOCK", arena=ba.library, sky=((22, 18, 54), (60, 52, 110)), floor=(28, 24, 58),
+    "mothlock": dict(draw=ba.mothlock, moves=("clench", "toes"), bpm=(88, 94, 100, 106),
+                  beats=(((0, 1.5, 3), (0, 2), (0, 1.5, 2)),                         # slow, but lands where you don't expect it
+                         ((0, 1.5, 2, 3.5), (0, .5, 2, 3), (0, 1.5, 2.5, 3)),
+                         ((0, .5, 1.5, 2.5, 3.5), (0, 1.5, 2, 2.5, 3.5), (0, .5, 1.5, 2, 3)),
+                         ((0, .75, 1.5, 2, 2.75, 3.5), (0, .5, 1.5, 2, 2.5, 3.5), (0, .75, 1.5, 2.25, 3, 3.5))),
+                  name="MOTHLOCK", arena=ba.library, sky=((22, 18, 54), (60, 52, 110)), floor=(28, 24, 58),
                      still="IT ONLY SEES MOVEMENT", beaten="MOTHLOCK IS SHUT",
                      titles=["Mothlock only sees you if you move", "Can you beat the ghost in the library?"]),
-    "gongzo": dict(draw=ba.gongzo, name="GONGZO", arena=ba.arena, sky=((30, 26, 70), (96, 70, 130)), floor=(40, 32, 70),
+    "gongzo": dict(draw=ba.gongzo, moves=("winks", "clench"), bpm=(96, 102, 108, 114),
+                  beats=(((0, .5, 1), (0, .5, 1, 3), (0, 1, 2)),                      # stomp stomp CLAP
+                         ((0, .5, 1, 2, 3), (0, .5, 1, 2.5, 3), (0, 1, 2, 2.5, 3)),
+                         ((0, .5, 1, 2, 2.5, 3), (0, .5, 1, 1.5, 2, 3), (0, 1, 1.5, 2, 2.5, 3)),
+                         ((0, .5, 1, 2, 2.5, 3, 3.5), (0, .5, 1, 1.5, 2, 2.5, 3), (0, .5, 1, 1.5, 2, 3, 3.5))),
+                  name="GONGZO", arena=ba.arena, sky=((30, 26, 70), (96, 70, 130)), floor=(40, 32, 70),
                    still="LET THE SHOCKWAVE PASS", beaten="GONGZO GOT RUNG",
                    titles=["Gongzo has 4 rounds. Most people lose in 3", "Can you out-hype Gongzo?"]),
-    "marlina": dict(draw=ba.marlina, name="MARLINA", arena=ba.palace, sky=((10, 50, 100), (30, 130, 160)), floor=(12, 50, 84),
+    "marlina": dict(draw=ba.marlina, moves=("thumb", "toes"), bpm=(100, 106, 112, 118),
+                  beats=(((0, 1.5, 2), (0, 1, 2, 3), (0, 1.5, 2, 3)),                 # a gallop: long, short-short
+                         ((0, 1, 1.5, 2, 3), (0, 1, 2, 3, 3.5), (0, 1, 1.5, 2, 3.5)),
+                         ((0, .75, 1, 2, 2.75, 3), (0, .75, 1, 1.75, 2, 3), (0, 1, 1.75, 2, 2.75, 3)),
+                         ((0, .75, 1, 1.75, 2, 2.75, 3), (0, .75, 1, 1.5, 2, 2.75, 3, 3.5), (0, .5, 1, 1.75, 2, 2.75, 3, 3.5))),
+                  name="MARLINA", arena=ba.palace, sky=((10, 50, 100), (30, 130, 160)), floor=(12, 50, 84),
                     still="ONE TWITCH AND SHE STRIKES", beaten="MARLINA BOWS TO YOU",
                     titles=["Can you out-duel Marlina?", "Marlina: the fastest blade in the sea"]),
 }
@@ -58,8 +80,8 @@ BOSSES = {
 
 def make_chart(boss, seed):
     rng = random.Random(f"boss-{boss}-{seed}")
-    moves = rng.sample(["toes", "clench", rng.choice(["shoulders", "winks"])], 3)
-    moves.insert(rng.randrange(2), "thumb")                            # one thumb can't do the both-sides rounds
+    b = BOSSES[boss]
+    moves = [b["moves"][0]] * 2 + [b["moves"][1]] * 2                 # two exercises, two rounds each
     bars, rounds, notes, still, t = [], [], [], [], 0.0
     free = [0.0] * 4
 
@@ -68,13 +90,14 @@ def make_chart(boss, seed):
         for x in range(4) if thumb else (lane,):
             free[x] = at + hold + GAP
 
-    for r, bpm in enumerate(BPM):
+    for r, bpm in enumerate(b["bpm"]):
         spb, thumb = 60 / bpm, moves[r] == "thumb"
         rounds.append((t, moves[r]))
-        bars.append((t, spb, 0))                                       # a bar to read the new move
-        t += 4 * spb
-        a, b, c = rng.sample(rhythm.RHYTHMS[r], 3)
-        for i, beats in enumerate((a, b, a, c)):
+        for part in (-2, 0) if r in (0, 2) else ():                                           # a bar that shows the new move, then 3 2 1 go
+            bars.append((t, spb, part))
+            t += 4 * spb
+        one, two, three = rng.sample(b["beats"][r], 3)
+        for i, beats in enumerate((one, two, one, three)):
             if r >= 2 and i == 2:                                      # the boss attacks: nobody moves
                 bars.append((t, spb, -1))
                 still.append((t, t + 4 * spb))
@@ -84,11 +107,16 @@ def make_chart(boss, seed):
             held, recent = None, []
             if i == 3:
                 beats = [x for x in beats if x < 3]
-            if r == 3 or (r == 2 and i == 1):                          # one side holds, the other taps
+            if thumb and (i == 1 and r or i == 3 and r == 1):                            # one long press, then quick taps
+                add(t, rng.randrange(4), 1.5 * spb)
+                beats = [2, 2.5] if i == 3 else [2, 2.5, 3]
+            elif thumb:
+                pass
+            elif r == 3 or (r == 2 and i == 1):                          # one side holds, the other taps
                 held = rng.randrange(2)
                 add(t, held, (2.5 if i == 3 else 3) * spb)
             elif r == 1 and i in (1, 3):                               # both charge up together
-                for lane in (rng.randrange(4),) if thumb else (0, 1):
+                for lane in (0, 1):
                     add(t, lane, 1.5 * spb)
                 beats = [2, 2.5] if i == 3 else [2, 2.5, 3]
             for beat in beats:
@@ -107,17 +135,20 @@ def make_chart(boss, seed):
                     add(at, 1 - lane)
             t += 4 * spb
     finish = t                                                         # charge everything, then three big hits
-    for lane in (0, 1):
+    last = rng.sample(range(4), 4) if moves[3] == "thumb" else None
+    for lane in last[:1] if last else (0, 1):
         add(t, lane, 3 * spb)
-        for beat in (4, 5, 6):
+    for beat in (4, 5, 6):
+        for lane in (last[beat - 3],) if last else (0, 1):
             add(t + beat * spb, lane)
     for _ in range(2):
         bars.append((t, spb, 4))
         t += 4 * spb
     end = t - spb
     notes.sort()
-    claps = [(s, s + 40 * 60 / BPM[r] if r == 3 else rounds[r + 1][0]) for r, (s, m) in enumerate(rounds) if m == "clench"]
-    return dict(game=boss, seed=seed, lanes=4, claps=claps, bars=bars, rounds=rounds, still=still, notes=notes, finish=finish, end=end,
+    cuts = [s for s, _ in rounds] + [end]
+    claps = [(cuts[r], cuts[r + 1]) for r in range(4) if moves[r] == "clench"]             # clenches clap
+    return dict(game=boss, seed=seed, lanes=4, claps=claps, tune=boss, bars=bars, rounds=rounds, still=still, notes=notes, finish=finish, end=end,
                 seconds=end + OUTRO)
 
 
@@ -197,12 +228,14 @@ class Battle(rhythm.Show):
         over, final = t >= c["end"], c["finish"] <= t < c["end"]
         still = level == -1
         press = [pressed(n, t) for n in self.by_lane[:lanes]]
+        if level == -2:                                                # demo: each side in turn, on the beat
+            press = [pressed([(start + k * spb, 0, .35 * spb) for k in range(i, 4, lanes)], t) for i in range(lanes)]
         im = self.scenes[4 if still else r].copy()
         d = ImageDraw.Draw(im)
 
         # the boss: bobs to the beat, flinches when a hit lands, lunges when it attacks
         since = min((t - .16 - h for h in self.hits if h + .16 <= t), default=9)
-        state = "beaten" if over else "attack" if still or level == 0 else "hurt" if since < .13 else "idle"
+        state = "beaten" if over else "attack" if still or level in (-2, 0) else "hurt" if since < .13 else "idle"
         sprite = self.boss(state, r)
         x, y = W / 2 + 26 * math.sin(math.pi * beats / 2), HORIZON + 4 - sprite.height
         if over:
@@ -291,10 +324,12 @@ class Battle(rhythm.Show):
             one, two = ("YOU WIN!", art.YELLOW), (self.b["beaten"], white)
         elif still:
             one, two = ("STAY STILL!", (255, 90, 90)), (self.b["still"], white)
+        elif level == -2:
+            one, two = (MOVES[name][1], white), (f"ROUND {r + 1}: WATCH FIRST", col)
         elif level == 0:
             one, two = (MOVES[name][1], white), (f"ROUND {r + 1}: GET READY", col)
         elif final:
-            one, two = (("CHARGE BOTH!", white) if beats < 4 and t < c["finish"] + 3.4 * spb else ("SMASH!", art.YELLOW)), ("FINISHER", (255, 90, 90))
+            one, two = (("CHARGE UP!", white) if beats < 4 and t < c["finish"] + 3.4 * spb else ("SMASH!", art.YELLOW)), ("FINISHER", (255, 90, 90))
         elif any(n[2] and n[0] - .5 < t < n[0] + n[2] for n in c["notes"]):
             one, two = (MOVES[name][2], white), (f"ROUND {r + 1}", col)
         else:
@@ -306,6 +341,10 @@ class Battle(rhythm.Show):
         if combo and not over:
             self.put(im, self.text(str(combo), 84, art.YELLOW), 118, 690)
             self.put(im, self.text("COMBO", 34, white), 118, 748)
+        if level == -2:                                                # who does what, in the colour of its lane
+            self.put(im, self.text("NEXT MOVE", 60, white), W / 2, 960)
+            for side, x, c1, k in zip(MOVES[name][3], mids, colours, press):
+                self.put(im, self.text(side, 58 if lanes == 2 else 42, c1 if k < .5 else white), road(1, x)[0], 1140)
         if level == 0 and not over:
             self.put(im, self.text(("3", "2", "1", "GO!")[min(3, int(beats))], 170, white, 12), W / 2, 1010)
         if over:
@@ -317,7 +356,8 @@ class Battle(rhythm.Show):
 def meta_for(chart):
     b, seed = BOSSES[chart["game"]], chart["seed"]
     title = random.Random(seed).choice(b["titles"])
-    caption = (f"{title}\n\nPlay along with your body, wherever you are. No kit, no standing up: a mini workout for desks, sofas and buses. Red = left, blue = right (thumb round: match the finger colours). Long note = hold it. "
+    first, then = (MOVES[m][4] for m in b["moves"])
+    caption = (f"{title}\n\nPlay along with your body, wherever you are. No kit, no standing up: a mini workout for desks, sofas and buses.\n\nFirst {first}. Then {then}. Long note = hold it. "
                "When the road turns red, stay still!\n\nWhich round beat you?\n\n#rhythmgame #bossfight #deskworkout #challenge #fyp")
     return {"title": f"{title} #shorts", "caption": caption, "description": caption.replace("#fyp", "#shorts"),
             "tags": ["rhythm game", "boss fight", "play along", chart["game"]],

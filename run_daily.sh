@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Every morning on the Linux server: make 2 boss battle videos (boss.py), each a different boss, then schedule
+# Every morning on the Linux server: make 2 rhythm game videos (rhythm.py), each a different game, then schedule
 # them on YouTube and Instagram through Buffer. TikTok is posted by hand (Borty, 2026-12-24): videos and captions
 # are copied to manual/. Run by ballgate-daily.timer. Output: daily.log. Drop --queue to send drafts instead.
 set -u
@@ -9,7 +9,7 @@ PY=./.venv/bin/python
 [ -x "$PY" ] || PY=python3
 {
   echo "===== $(date '+%a %d %b %Y %H:%M:%S')"
-  "$PY" boss.py --daily "$DAILY"
+  "$PY" rhythm.py --daily "$DAILY"
   # For posting to TikTok by hand: kept 7 days, served on the tailnet.
   mkdir -p manual
   for m in queue/*.mp4; do
