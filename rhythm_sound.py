@@ -80,10 +80,19 @@ def compose(chart, path):
         for i, s in enumerate(cache[name][:max(0, n - start)], start):
             track[i] += s * gain
 
+    def claps(t):                                 # these notes clap, so the backing doesn't
+        return chart.get("sound") == "clap" or any(a <= t < b for a, b in chart.get("claps", ()))
+
     bars = chart["bars"]                          # [(start, seconds per beat, level)], level 0 = count-in
     for b, (t0, spb, level) in enumerate(bars):
         root = key + prog[b % 4]
         third = 4 if prog[b % 4] in MAJOR else 3
+        if level == -1:                           # boss attack: the band drops out, only a heartbeat
+            for k in range(4):
+                put(t0 + k * spb, "kick", kick, .8)
+                put(t0 + (k + .25) * spb, "kick", kick, .45)
+            put(t0, f"drone{key}-{spb}", lambda: tone(hz(key - 5), 4 * spb, .3, .3, (1, .7, .5, .3)))
+            continue
         if level == 0:
             for k in range(4):
                 put(t0 + k * spb, f"count{k == 3}", lambda k=k: tone(hz(81 if k == 3 else 76), .16, .35, 18, (1, .3)))
@@ -95,7 +104,7 @@ def compose(chart, path):
             if level >= 3:
                 for q in (.25, .75):
                     put(t0 + (k + q) * spb, "tick", lambda: noise(rng, .03, .08, 110, .95))
-            if k % 2 and chart.get("sound") != "clap":                 # there the notes themselves clap
+            if k % 2 and not claps(t0):
                 put(t0 + k * spb, "clap", lambda: noise(rng, .16, .32, 24, .4))
         for s in bass_steps:
             put(t0 + s * spb, f"bass{root}", lambda: tone(hz(root - 12), .3, .5, 6, (1, .55, .3, .12)))
@@ -105,7 +114,7 @@ def compose(chart, path):
     lanes = LANE_NOTES[chart["lanes"]]
     for t, lane, dur in chart["notes"]:
         length = round(max(.32, dur + .2), 2)
-        smack = chart.get("sound") == "clap"
+        smack = claps(t)
         if smack:
             put(t, f"smack{lane}", lambda: hand_clap(rng), 1.25)
         put(t, f"pluck{lane}-{length}", lambda: tone(hz(key + 12 + lanes[lane]), length, .5,

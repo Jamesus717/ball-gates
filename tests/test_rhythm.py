@@ -125,5 +125,5 @@ def test_clench_claps(tmp_path):
 
 def test_run_daily_makes_rhythm_games_and_never_tiktok():
     sh = open("run_daily.sh").read()
-    assert "rhythm.py --daily" in sh and "--skip tiktok" in sh and "batch.py" not in sh
+    assert "boss.py --daily" in sh and "--skip tiktok" in sh and "batch.py" not in sh
     subprocess.run(["bash", "-n", "run_daily.sh"], check=True)
