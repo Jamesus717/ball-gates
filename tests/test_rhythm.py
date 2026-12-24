@@ -1,4 +1,5 @@
 import array
+import random
 import subprocess
 import wave
 
@@ -23,7 +24,7 @@ def test_chart_is_playable(game, seed):
             assert b - (a + dur) >= g["gap"] - .001                     # time to let go before the next one
     assert all(at + dur < c["end"] for at, _, dur in c["notes"])
     if game == "fingers":                                              # one thumb: never two fingers at once
-        assert len({n[0] for n in c["notes"]}) == len(c["notes"])
+        assert all(b[0] > a[0] + a[2] for a, b in zip(c["notes"], c["notes"][1:]))
 
 
 @pytest.mark.parametrize("game", rhythm.GAMES)
@@ -83,8 +84,43 @@ def test_post_uses_the_rhythm_caption():
 
 
 def test_daily_takes_turns():
-    days = [g for d in (100, 101, 102) for g in rhythm.daily_games(d, 2)]
-    assert sorted(days) == sorted(rhythm.GAMES)                        # three days, every game once
+    days = [g for d in (100, 101) for g in rhythm.daily_games(d, 2)]
+    assert sorted(days) == ["clench", "feet", "fingers", "wink"]       # two days, every daily game once
+
+
+def test_eyebrows_join_at_level_three_without_speeding_up():
+    assert len(set(rhythm.GAMES["wink"]["bpm"])) == 1
+    for seed in range(25):
+        c = rhythm.make_chart("wink", seed)
+        brows = [n[0] for n in c["notes"] if n[1] == 1]
+        assert brows and min(brows) >= c["levels"][2][0] - .001
+
+
+@pytest.mark.parametrize("game", [g for g in rhythm.GAMES if g != "fingers"])
+def test_hard_levels_hold_one_side_while_the_other_taps(game):
+    for seed in range(25):
+        c = rhythm.make_chart(game, seed)
+        taps = [n for a, x, dur in c["notes"] if dur for n in c["notes"] if n[1] != x and a < n[0] < a + dur]
+        hard = c["levels"][2][0]
+        assert len(taps) >= 4 and all(n[0] >= hard - .001 for n in taps)
+
+
+def test_easy_levels_have_variety():
+    """Level 1 isn't just left, right, left, right, and long notes turn up early."""
+    early = 0
+    for seed in range(25):
+        c = rhythm.make_chart("wink", seed)
+        one = [n for n in c["notes"] if n[0] < c["levels"][1][0]]
+        assert len({n[1] for n in one}) == 2
+        early += any(n[2] for n in one)
+    assert early > 10
+
+
+def test_clench_claps(tmp_path):
+    c = rhythm.make_chart("clench", 3)
+    assert c["sound"] == "clap"
+    smack = rhythm_sound.hand_clap(random.Random(1))
+    assert .3 < max(map(abs, smack)) < 3
 
 
 def test_run_daily_makes_rhythm_games_and_never_tiktok():

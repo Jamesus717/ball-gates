@@ -11,7 +11,7 @@ RATE = 44100
 KEYS = [45, 47, 48, 50, 52]                      # A, B, C, D, E (MIDI, bass octave)
 PROGS = [(0, 8, 3, 10), (0, 3, 8, 10), (0, 10, 8, 7), (0, 5, 8, 10)]     # chord roots, semitones, minor key
 MAJOR = {3, 8, 10, 5}                            # roots that carry a major chord here
-LANE_NOTES = {2: (12, 19), 4: (12, 15, 19, 22)}  # pluck pitch per column, semitones over the key
+LANE_NOTES = {2: (12, 19), 3: (12, 24, 19), 4: (12, 15, 19, 22)}  # pluck pitch per column, semitones over the key
 
 
 def hz(midi):
@@ -53,6 +53,18 @@ def noise(rng, dur, vol, decay, bright):
     return shape(out, 0.001)
 
 
+def hand_clap(rng):
+    """Three quick smacks and a short room tail, like one real clap."""
+    out = [0.0] * int(.2 * RATE)
+    for at, vol, decay in ((0, .7, 260), (.009, .8, 260), (.019, 1.0, 34)):
+        low = band = 0.0
+        for i in range(int(at * RATE), len(out)):                      # noise through a band-pass round 1.3 kHz
+            low += .19 * band
+            band += .19 * (rng.uniform(-1, 1) - low - .9 * band)
+            out[i] += vol * math.exp(-decay * (i / RATE - at)) * band
+    return shape(out, 0.0005)
+
+
 def compose(chart, path):
     rng = random.Random(chart["seed"] * 7 + 1)
     key, prog = rng.choice(KEYS), rng.choice(PROGS)
@@ -83,7 +95,7 @@ def compose(chart, path):
             if level >= 3:
                 for q in (.25, .75):
                     put(t0 + (k + q) * spb, "tick", lambda: noise(rng, .03, .08, 110, .95))
-            if k % 2:
+            if k % 2 and chart.get("sound") != "clap":                 # there the notes themselves clap
                 put(t0 + k * spb, "clap", lambda: noise(rng, .16, .32, 24, .4))
         for s in bass_steps:
             put(t0 + s * spb, f"bass{root}", lambda: tone(hz(root - 12), .3, .5, 6, (1, .55, .3, .12)))
@@ -93,8 +105,11 @@ def compose(chart, path):
     lanes = LANE_NOTES[chart["lanes"]]
     for t, lane, dur in chart["notes"]:
         length = round(max(.32, dur + .2), 2)
+        smack = chart.get("sound") == "clap"
+        if smack:
+            put(t, f"smack{lane}", lambda: hand_clap(rng), 1.25)
         put(t, f"pluck{lane}-{length}", lambda: tone(hz(key + 12 + lanes[lane]), length, .5,
-                                                     2.2 if dur else 8, (1, .45, .2, .1)))
+                                                     2.2 if dur else 8, (1, .45, .2, .1)), .45 if smack else 1.0)
     end = chart["end"]                            # a last chord to land on
     for iv in (0, 12, 15, 19, 24):
         put(end, f"end{iv}", lambda iv=iv: tone(hz(key + iv), 2.4, .24, 1.8, (1, .4, .2)))

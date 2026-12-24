@@ -193,8 +193,11 @@ def blush(p, x, y, rx, skin):
 
 # ---- wink --------------------------------------------------------------------------------------------------
 def face(press, look):
-    """A spiky-haired hero. Mirror style: the eye on the left of the screen is the viewer's left eye."""
+    """A spiky-haired hero. Mirror style: the eye on the left of the screen is the viewer's left eye.
+    Columns: left eye, eyebrows, right eye."""
     hair, skin = look
+    lift = press[1]
+    press = (press[0], press[2])
     p = Pen()
     hdark, hlight = shadow(hair), light(hair)
     back = []                                                          # spikes behind the head
@@ -225,7 +228,7 @@ def face(press, look):
         x = CX + side * 98
         blush(p, CX + side * 136, 414 - 8 * k, 34, skin)
         if k < .8:
-            anime_eye(p, x, 328, 70, 72, iris, k / .8, side)
+            anime_eye(p, x, 328 - 4 * lift, 70, 72 + 8 * lift, iris, k / .8, side)
         else:
             shut_eye(p, x, 340, 68, side, hard)
     p.stroke([(CX - 3, 392), (CX + 7, 400), (CX - 2, 406)], 6, mix(skin, INK, .6))
@@ -240,9 +243,11 @@ def face(press, look):
     for a, b in (((404, 178), (420, 92)), ((492, 176), (482, 92)), ((318, 198), (346, 110)), ((570, 196), (556, 108))):
         p.stroke([a, (lerp(a[0], b[0], .5) - 4, lerp(a[1], b[1], .5)), b], 7)
     for side, k in ((-1, press[0]), (1, press[1])):                    # brows show through the fringe, as they do in anime
-        y = 232 + 20 * k
-        p.stroke(spline([(CX + side * 48, y + 10 - (0 if hard else 6)), (CX + side * 100, y - 10), (CX + side * 156, y + 8)], False), 15,
+        y = 232 + 20 * k - 84 * lift
+        p.stroke(spline([(CX + side * 48, y + 10 - (0 if hard else 6)), (CX + side * 100, y - 10 - 16 * lift), (CX + side * 156, y + 8)], False), 15,
                  mix(hair, INK, .55))
+        if lift > .8:
+            p.bang(CX + side * 100, 160, 52, 92, (232, 270, 308), YELLOW, 13)
 
     tilt = press[1] - press[0]
     if hard:
@@ -250,9 +255,9 @@ def face(press, look):
         p.path([(CX - 50, 450), (CX + 50, 450)], 4)
         p.sweat(660, 150, 26)
     else:
-        lift = 10 * tilt
-        grin = spline([(CX - 58, 432 + lift), (CX, 442), (CX + 58, 432 - lift)], False) + \
-            spline([(CX + 50, 446 - lift), (CX + 26, 474), (CX, 480), (CX - 26, 474), (CX - 50, 446 + lift)], False)
+        skew = 10 * tilt
+        grin = spline([(CX - 58, 432 + skew), (CX, 442), (CX + 58, 432 - skew)], False) + \
+            spline([(CX + 50, 446 - skew), (CX + 26, 474), (CX, 480), (CX - 26, 474), (CX - 50, 446 + skew)], False)
         p.poly(grin, (150, 34, 62), 0)
         p.inside(lambda q: q.poly(grin, WHITE, 0), lambda q: (q.oval(CX, 484, 36, 18, (255, 120, 130), 0),
                                                               q.poly([(CX - 60, 424), (CX + 60, 424), (CX + 50, 448), (CX - 50, 448)], WHITE, 0)))
@@ -413,6 +418,88 @@ def feet(press, look):
                    ((250, 246, 240), (232, 226, 238))[q % 2], 5)
         if k > .8:
             p.bang(cx, 236, 168, 218, (188, 204, 336, 352), col, 12)
+    return p.done()
+
+
+# ---- toes --------------------------------------------------------------------------------------------------
+def toes(press, look):
+    """A goofy monster tucked up in bed with its big feet sticking out of the duvet, soles to the viewer."""
+    skin, cloth = look
+    p = Pen()
+    k_all, both = max(press), min(press) > .75
+    wood = (150, 96, 70)
+    p.box(120, 26, 780, 300, 40, wood)                                 # headboard
+    for x in (210, 330, 570, 690):
+        p.stroke([(x, 56), (x + 4, 130), (x, 220)], 8, shadow(wood))
+    p.box(250, 66, 650, 250, 60, (246, 244, 255))                      # pillow
+    p.cel(lambda q: q.box(257, 73, 643, 243, 54, WHITE, 0), (212, 208, 234), -12, -14)
+    for side in (-1, 1):                                               # horns and ears
+        p.poly([(CX + side * 44, 78), (CX + side * 92, 8), (CX + side * 92, 92)], (250, 236, 200))
+        p.poly(furry(ring(CX + side * 112, 140, 34, 24, 20), 6), skin)
+    head = ring(CX, 152, 112, 96)
+    p.poly(furry(head, 9), skin)
+    p.cel(lambda q: q.poly(head, WHITE, 0), shadow(skin), -18, -8)
+    for side, k, col in ((-1, press[0], RED), (1, press[1], BLUE)):
+        blush(p, CX + side * 74, 178, 18, skin)
+        if both or k > .6:
+            shut_eye(p, CX + side * 42, 140, 27, side, True)
+        else:
+            anime_eye(p, CX + side * 42, 136, 29, 32, col, 0, side)
+    if k_all > .6:
+        p.box(CX - 36, 184, CX + 36, 214, 12, WHITE, 5)
+        for q in (-16, 0, 16):
+            p.path([(CX + q, 188), (CX + q, 210)], 3)
+        p.sweat(CX + 128, 84, 18)
+    else:
+        p.path(spline([(CX - 34, 188), (CX, 204), (CX + 34, 188)], False), 7)
+        for side in (-1, 1):                                           # little fangs
+            p.poly([(CX + side * 26, 193), (CX + side * 14, 199), (CX + side * 20, 214)], WHITE, 4)
+    duvet = [(96, 256), (804, 256), (838, 640), (62, 640)]
+    p.poly(duvet, cloth)
+
+    def quilt(q):
+        for i in range(-1, 10):
+            q.path([(96 + i * 92, 240), (62 + i * 100, 650)], 7, shadow(cloth))
+        for y in (346, 436, 526):
+            q.path([(40, y), (860, y)], 7, shadow(cloth))
+        for i in range(8):
+            q.star(120 + i * 94, (392, 304, 482)[i % 3], 15, light(cloth), 0)
+    p.inside(lambda q: q.poly(duvet, WHITE, 0), quilt)
+    p.path(duvet + [duvet[0]], 7)
+    p.box(80, 234, 820, 286, 24, (246, 244, 255))                      # turned-down edge, held by two paws
+    for side in (-1, 1):
+        p.oval(CX + side * 176, 244, 42, 32, skin)
+        for f in (-15, 0, 15):
+            p.stroke([(CX + side * 176 + f, 248), (CX + side * 176 + f, 260), (CX + side * 176 + f, 270)], 6)
+    for side, k, col in ((-1, press[0], RED), (1, press[1], BLUE)):
+        cx = CX + side * 186
+        ball = 402 + 6 * k
+        sole = spline([(cx - 104, ball), (cx - 92, 470), (cx - 68, 560), (cx - 60, 660), (cx + 60, 660), (cx + 68, 560), (cx + 92, 470),
+                       (cx + 104, ball), (cx + 62, ball - 48), (cx - 62, ball - 48)])
+        p.poly(sole, skin)
+        p.cel(lambda q: q.poly(sole, WHITE, 0), shadow(skin), -18, 0)
+        p.path(sole + [sole[0]], 7)
+        pad = mix(col, WHITE, .35)
+        p.poly(spline([(cx - 62, 446), (cx, 424), (cx + 62, 446), (cx + 46, 488), (cx, 476), (cx - 46, 488)]), pad, 5)
+        if k > .4:                                                     # the sole scrunches
+            for i, y in enumerate((508, 528, 546)):
+                w = 46 - 8 * i
+                p.stroke(spline([(cx - w, y), (cx, y - 9), (cx + w, y)], False), 9 * k, mix(skin, INK, .5))
+        for i in range(5):                                             # big toe on the inside
+            r = (40, 29, 27, 24, 21)[i]
+            tx = cx - side * (72 - (0, 64, 113, 156, 194)[i])
+            root = ball - 14 + (4, -8, -6, 4, 16)[i]
+            tall = (92, 96, 86, 70, 52)[i]
+            tip = root - lerp(tall, -10, k)                            # curling folds the tip down over the sole
+            knuckle = root - tall * lerp(.5, .34, k)
+            shaded_limb(p, [(tx, root), (tx, knuckle), (tx, tip)], 2 * r, skin, 6)
+            p.oval(tx, tip, r * .62, r * lerp(.62, .5, k), pad, 5)
+            p.oval(tx - r * .18, tip - r * .2, r * .2, r * .13, WHITE, 0)
+            if k > .5:
+                p.stroke([(tx - r * .5, knuckle + 2), (tx, knuckle - 5), (tx + r * .5, knuckle + 2)], 6, mix(skin, INK, .5))
+        if k > .8:
+            p.bang(cx, 380, 126, 172, (196, 218, 322, 344), col, 13)
+            p.star(cx + side * 122, 306, 24, YELLOW, 5, side * 12)
     return p.done()
 
 

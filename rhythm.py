@@ -20,7 +20,6 @@ import imageio_ffmpeg
 from PIL import Image, ImageDraw
 
 import rhythm_art as art
-import rhythm_cast as cast
 import rhythm_sound
 from gate_draw import font
 
@@ -34,38 +33,26 @@ BARS_PER_LEVEL = 4
 R, B, Y, G = art.RED, art.BLUE, art.YELLOW, art.GREEN
 
 GAMES = {
-    "wink": dict(draw=cast.bakugo, title="WINK TO THE BEAT", lanes=("LEFT EYE", "RIGHT EYE"), colours=(R, B),
-                 holds=False, both=.3, gap=.25, bpm=(92, 102, 112, 122), looks=[((238, 214, 150), (255, 218, 190))],
-                 titles=["Can you out-wink Bakugo? Level 4 is impossible", "Red = left eye, blue = right eye. How far can you get?",
+    "wink": dict(draw=art.face, title="WINK TO THE BEAT", lanes=("LEFT EYE", "EYEBROWS", "RIGHT EYE"), colours=(R, Y, B),
+                 unlock={1: 3}, split=True, both=.3, gap=.25, bpm=(104, 104, 104, 104), looks=[((40, 178, 170), (240, 196, 160)), ((236, 110, 160), (150, 98, 70)), ((120, 100, 220), (255, 218, 190))],
+                 titles=["Can you wink to the beat? Level 4 is impossible", "Red = left eye, blue = right eye. Then the eyebrows join in",
                          "Wink rhythm game: bet you can't pass level 4"],
-                 how="Red = wink your left eye. Blue = wink your right eye. Both at once = blink.",
-                 tags="Bakugo fan art, not official. #rhythmgame #bakugo #myheroacademia #anime #fyp"),
-    "fingers": dict(draw=cast.kaneki, title="THUMB TAP CHALLENGE", lanes=("POINT", "MIDDLE", "RING", "PINKY"), colours=(R, Y, G, B),
-                    holds=False, both=0, gap=.24, bpm=(84, 94, 104, 114), looks=[((236, 238, 246), (246, 226, 214))],
-                    titles=["Crack your fingers like Kaneki. Can you keep the beat?", "Your ring finger will betray you on level 3",
+                 how="Red = wink your left eye. Blue = wink your right eye. Yellow = raise your eyebrows (from level 3). Long note = hold it.",
+                 tags="#rhythmgame #winkchallenge #challenge #tryit #fyp"),
+    "fingers": dict(draw=art.hand, title="THUMB TAP CHALLENGE", lanes=("POINT", "MIDDLE", "RING", "PINKY"), colours=(R, Y, G, B),
+                    split=False, both=0, gap=.24, bpm=(84, 94, 104, 114), looks=[((60, 90, 200), (240, 196, 160)), ((226, 96, 60), (150, 98, 70)), ((40, 150, 120), (255, 218, 190))],
+                    titles=["Thumb to finger, on the beat. Can you keep up?", "Your ring finger will betray you on level 3",
                             "Thumb tap rhythm game: can you pass level 4?"],
-                    how="Tap your thumb on the finger that matches each colour.",
-                    tags="Kaneki fan art, not official. #rhythmgame #kaneki #tokyoghoul #anime #fyp"),
-    "clap": dict(draw=cast.todo, title="CLAP WITH TODO", lanes=("LEFT KNEE", "RIGHT KNEE"), colours=(R, B),
-                 holds=False, both=.6, gap=.25, bpm=(88, 98, 108, 118), looks=[((86, 60, 120), (206, 148, 108))],
-                 titles=["Clap like Todo. Level 4 is impossible", "Knee, knee, CLAP. Can you keep up with Todo?",
-                         "Todo's clap challenge: how far can you get?"],
-                 how="Red = slap your left knee. Blue = slap your right knee. Both at once = CLAP.",
-                 tags="Todo fan art, not official. #rhythmgame #todo #jujutsukaisen #anime #fyp"),
-    "stomp": dict(draw=cast.hae_in, title="STOMP TO THE BEAT", lanes=("LEFT FOOT", "RIGHT FOOT"), colours=(R, B),
-                  holds=False, both=.35, gap=.27, bpm=(88, 98, 108, 118), looks=[((250, 218, 130), (255, 222, 200))],
-                  titles=["Stomp with Cha Hae-In. Level 4 is S-rank", "S-rank stomp challenge: can you pass level 4?",
-                          "Red = left foot, blue = right foot. Are you S-rank?"],
-                  how="Red = stomp your left foot. Blue = stomp your right foot. Both at once = jump.",
-                  tags="Cha Hae-In fan art, not official. #rhythmgame #sololeveling #chahaein #anime #fyp"),
-    "feet": dict(draw=art.feet, title="TOE GRIP CHALLENGE", lanes=("LEFT FOOT", "RIGHT FOOT"), colours=(R, B),
-                 holds=True, both=.35, gap=.27, bpm=(88, 98, 108, 118), looks=[((130, 215, 120), (120, 205, 200)), ((170, 140, 250), (255, 180, 120)), ((255, 170, 110), (130, 170, 240))],
-                 titles=["Grip the floor with your toes to the beat", "Toe grip rhythm game: your feet will cramp by level 3",
-                         "Red = left foot, blue = right foot. Grip to the beat"],
-                 how="Red = grip with your left toes. Blue = right toes. Long note = keep gripping.",
+                    how="Tap your thumb on the finger that matches each colour. Long note = keep it pressed.",
+                    tags="#rhythmgame #fingerchallenge #challenge #tryit #fyp"),
+    "feet": dict(draw=art.toes, title="TOE CURL CHALLENGE", lanes=("LEFT FOOT", "RIGHT FOOT"), colours=(R, B),
+                 split=True, both=.35, gap=.27, bpm=(88, 98, 108, 118), looks=[((130, 215, 120), (120, 205, 200)), ((170, 140, 250), (255, 180, 120)), ((255, 170, 110), (130, 170, 240))],
+                 titles=["Curl your toes to the beat. Level 4 is impossible", "Toe curl rhythm game: your feet will cramp by level 3",
+                         "Red = left foot, blue = right foot. Curl to the beat"],
+                 how="Red = curl your left toes. Blue = right toes. Long note = keep them curled.",
                  tags="#rhythmgame #footworkout #challenge #tryit #fyp"),
-    "clench": dict(draw=art.bear, title="CLENCH TO THE BEAT", lanes=("LEFT", "RIGHT"), colours=(R, B),
-                   holds=True, both=.35, gap=.27, bpm=(88, 98, 108, 118), looks=[((186, 124, 80), (62, 70, 130)), ((140, 152, 180), (255, 170, 40)), ((240, 228, 214), (40, 130, 120))],
+    "clench": dict(draw=art.bear, sound="clap", title="CLENCH TO THE BEAT", lanes=("LEFT", "RIGHT"), colours=(R, B),
+                   split=True, both=.35, gap=.27, bpm=(88, 98, 108, 118), looks=[((186, 124, 80), (62, 70, 130)), ((140, 152, 180), (255, 170, 40)), ((240, 228, 214), (40, 130, 120))],
                    titles=["Glute workout rhythm game. Nobody will know you're playing", "Clench to the beat: can you pass level 4?",
                            "The secret glute workout. How far did you get?"],
                    how="Red = squeeze left. Blue = squeeze right. Long note = hold it. Works on the bus.",
@@ -75,11 +62,13 @@ THEMES = [((22, 18, 52), (74, 38, 120)), ((8, 38, 48), (18, 104, 106)), ((44, 14
 
 # Where notes can fall in one bar, in beats, for each level.
 RHYTHMS = (
-    ((0, 2), (0, 2), (0, 2, 3)),
-    ((0, 1, 2, 3), (0, 1, 2), (0, 2, 3)),
+    ((0, 1, 2), (0, 2, 3), (0, 1, 3), (0, 2), (0, 1, 2, 3)),
+    ((0, 1, 2, 3), (0, 1, 1.5, 2), (0, .5, 1, 3), (0, 2, 2.5, 3), (0, 1, 2.5, 3)),
     ((0, 1, 1.5, 2, 3), (0, .5, 1, 2, 3), (0, 1, 2, 2.5, 3), (0, .5, 1.5, 2, 3)),
     ((0, .5, 1, 1.5, 2, 3, 3.5), (0, .5, 1, 1.5, 2, 2.5, 3, 3.5), (0, .5, 1, 2, 2.5, 3, 3.5), (0, .75, 1.5, 2, 2.5, 3, 3.5)),
 )
+HOLD_CHANCE = (.2, .3, .3, .25)                  # a lone long note
+SPLIT_BARS = ((), (), (1, 3), (0, 1, 3))         # one column holds while the others keep tapping
 
 
 def make_chart(game, seed):
@@ -89,35 +78,56 @@ def make_chart(game, seed):
     t = 0.0
     bars.append((t, 60 / g["bpm"][0], 0))
     t += 4 * 60 / g["bpm"][0]
-    lane, last = 0, {}
+    free, recent = [0.0] * lanes, []             # when each column may be used again; the last two columns used
+
+    def add(at, lane, hold=0.0):
+        notes.append((round(at, 4), lane, round(hold, 4)))
+        free[lane] = at + hold + g["gap"]
+
     for lv, bpm in enumerate(g["bpm"], 1):
         spb = 60 / bpm
-        a, b, c = (rng.choice(RHYTHMS[lv - 1]) for _ in range(3))
+        a, b, c = rng.sample(RHYTHMS[lv - 1], 3)
+        unlocked = [x for x in range(lanes) if g.get("unlock", {}).get(x, 1) <= lv]
         levels.append((t, lv))
         for i, beats in enumerate((a, b, a, c)):                       # bar 3 repeats bar 1's rhythm: easier to catch
             start = t + i * 4 * spb
             bars.append((start, spb, lv))
             if i == BARS_PER_LEVEL - 1:
                 beats = [x for x in beats if x < 3]                    # a beat's breather before the next level
+            held = None
+            if g["split"] and i in SPLIT_BARS[lv - 1]:
+                ready = [x for x in unlocked if free[x] <= start]
+                if ready:
+                    held = rng.choice(ready)
+                    add(start, held, (2.5 if i == BARS_PER_LEVEL - 1 else 3) * spb)
             for n, beat in enumerate(beats):
                 at = start + beat * spb
-                if lv == 1:
-                    lane = (lane + 1) % lanes
-                elif lanes == 2:
-                    lane = 1 - lane if rng.random() < .68 else lane
-                else:
-                    lane = rng.choice([x for x in range(lanes) if x != lane])
-                if at - last.get(lane, -9) < g["gap"]:
-                    lane = (lane + 1) % lanes
+                if held is not None and beat == 0:
+                    continue                                           # let the long note land first
+                ready = [x for x in unlocked if free[x] <= at + 1e-6]
+                if not ready:
+                    continue
+                fresh = [x for x in ready if recent != [x, x]] or ready    # never the same column three times
+                new = [x for x in fresh if recent[-1:] != [x]]
+                lane = rng.choice(new) if new and rng.random() < .68 else rng.choice(fresh)
+                if game == "fingers" and new:
+                    lane = rng.choice(new)
+                recent = (recent + [lane])[-2:]
                 room = (beats[n + 1] if n + 1 < len(beats) else 4) - beat
-                hold = .55 * room * spb if g["holds"] and lv > 1 and room >= 1 and rng.random() < .4 else 0.0
-                double = lv >= 3 and beat == int(beat) and rng.random() < g["both"] * (1 if lv == 4 else .5)
-                for x in range(lanes) if double else (lane,):
-                    if at - last.get(x, -9) >= g["gap"]:
-                        notes.append((round(at, 4), x, round(hold, 4)))
-                        last[x] = at + hold
+                hold = .55 * room * spb if held is None and room >= 1 and rng.random() < HOLD_CHANCE[lv - 1] else 0.0
+                add(at, lane, hold)
+                if held is None and beat == int(beat) and rng.random() < g["both"] * (0, .4, .6, 1)[lv - 1]:
+                    others = [x for x in ready if x != lane]
+                    if others:
+                        add(at, rng.choice(others), hold)
         t += BARS_PER_LEVEL * 4 * spb
-    return dict(game=game, seed=seed, lanes=lanes, bars=bars, levels=levels, notes=notes, end=t, seconds=t + OUTRO)
+    for x in range(lanes):                                             # a column nobody picked would look broken
+        if all(n[1] != x for n in notes):
+            k = next(k for k in range(len(notes) - 1, -1, -1) if not notes[k][2])
+            notes[k] = (notes[k][0], x, 0.0)
+    notes.sort()
+    return dict(game=game, seed=seed, lanes=lanes, bars=bars, levels=levels, notes=notes, end=t, seconds=t + OUTRO,
+                sound=g.get("sound"))
 
 
 def pressed(notes, t):
@@ -143,7 +153,8 @@ class Show:
         self.look = rng.choice(self.g["looks"])
         self.theme = rng.choice(THEMES)
         self.n = chart["lanes"]
-        self.lw = 270 if self.n == 2 else 190
+        self.faster = self.g["bpm"][0] < self.g["bpm"][-1]
+        self.lw = {2: 270, 3: 236, 4: 190}[self.n]
         self.x0 = (W - self.lw * self.n) // 2
         self.by_lane = [[n for n in chart["notes"] if n[1] == i] for i in range(self.n)]
         self.poses, self.texts = OrderedDict(), {}
@@ -165,7 +176,7 @@ class Show:
         im = Image.alpha_composite(im, over).convert("RGB")
         d = ImageDraw.Draw(im)
         for i, name in enumerate(self.g["lanes"]):
-            self.centred(d, name, self.x0 + (i + .5) * self.lw, HIT_Y + 66, 38 if self.n == 2 else 34, self.g["colours"][i])
+            self.centred(d, name, self.x0 + (i + .5) * self.lw, HIT_Y + 66, {2: 38, 3: 36, 4: 34}[self.n], self.g["colours"][i])
         self.centred(d, self.g["title"], W / 2, 214, 84, (255, 255, 255), 8)
         return im
 
@@ -226,12 +237,15 @@ class Show:
             x = self.x0 + i * self.lw
             if press[i] > .5:
                 im.paste(self.glow[i], (x + 5, ROAD_TOP), self.glow[i])
+            opens = self.g.get("unlock", {}).get(i, 1)
+            if opens > 1 and level < opens and not over:
+                self.put(im, self.text(f"LEVEL {opens}", 44, art.mix(col, (30, 24, 60), .45)), x + self.lw / 2, 1160)
             grow = int(6 * press[i])
             d.rounded_rectangle([x + 14 - grow, HIT_Y - 38 - grow, x + self.lw - 14 + grow, HIT_Y + 38 + grow], 26,
                                 fill=art.mix((20, 16, 44), col, .85 * press[i]), outline=(255, 255, 255), width=6)
 
         for at, lane, dur in reversed(c["notes"]):
-            approach = 1.75 - .13 * self.level_at(at)                  # later levels fall faster
+            approach = 1.75 - (.13 * self.level_at(at) if self.faster else .26)   # later levels fall faster
             if at - approach > t or at + dur < t:
                 continue
             speed = (HIT_Y - ROAD_TOP - 40) / approach

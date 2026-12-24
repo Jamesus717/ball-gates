@@ -2,14 +2,15 @@
 
 ## Rhythm games (what gets posted since 2026-12-24)
 `rhythm.py` makes play-along videos: a cartoon character shows the move while coloured notes fall to a beat, over
-four levels that get faster. Games: `wink` (Bakugo), `fingers` (Kaneki, thumb to each finger), `clap` (Todo: knee, knee,
-clap), `stomp` (Cha Hae-In, in boots), `feet` (monster toe grip), `clench` (gym bear). The named ones are fan art: captions
-say so. Keep every character clothed and goofy; `feet` and `clench` stay monsters and animals.
+four levels: `wink` (eyebrows join at level 3, speed stays the same), `fingers` (thumb to each finger), `feet` (monster in
+bed curls its toes), `clench` (gym bear, every squeeze claps). Long notes are held; from level 3 one column holds while the
+others tap (not in `fingers`: one thumb). All characters are our own designs: never draw ones from shows or games. Keep them
+clothed and goofy; `feet` and `clench` stay monsters and animals.
 
     python rhythm.py --game wink --out samples      # one video
     python rhythm.py --daily 2                      # two different games into queue/ (the daily run)
 
-`rhythm_art.py` has the pen, the monsters and the bear, `rhythm_cast.py` the fan-art characters, `rhythm_sound.py` writes the music. To add a game: one draw function and one
+`rhythm_art.py` has the pen and all the characters, `rhythm_sound.py` writes the music. To add a game: one draw function and one
 entry in `GAMES`. The ball formats below still work by hand but are no longer in the daily run.
 
 Four to six columns of balls race to the bottom. Balls bounce on the gate below them and knock hits off it; at 0 the gate breaks, the balls fall through and the column's rule changes how many balls there are. First column through all gates wins.
