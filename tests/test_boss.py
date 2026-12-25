@@ -81,4 +81,4 @@ def test_captions_and_turns():
         meta = boss.meta_for(boss.make_chart(name, 1))
         assert len(meta["title"]) <= 100 and "stay still" in meta["caption"]
         assert buffer_post.is_duel(f"boss_{name}_x.mp4", meta)           # keeps its YouTube place
-    assert sorted(b for d in (9, 10, 11) for b in boss.daily_bosses(d, 2)) == sorted(boss.BOSSES)
+    assert sorted(b for d in (12, 13, 14, 15) for b in boss.daily_bosses(d, 2)) == sorted(boss.BOSSES)

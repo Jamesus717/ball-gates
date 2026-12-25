@@ -369,6 +369,146 @@ def brushido(state):
     return p.done()
 
 
+def kitsura(state):
+    """A fox spirit with a fan and a temper. Her tails give away her mood."""
+    p, hair, skin, robe = Pen(), (250, 168, 84), (252, 218, 190), (30, 120, 130)
+    cream, sash, fire = (255, 244, 224), (206, 48, 84), (110, 236, 226)
+    lift = {"attack": 1, "hurt": -.3, "beaten": -.8}.get(state, 0)
+    for a in (-62, 62, -34, 34):                                       # four tails, fanned out; they droop when she loses
+        a = a * (1.12 + .28 * max(0, -lift))
+        far, up = 330 + 30 * max(0, lift), math.radians(a)
+        at = lambda r, off: (CX + r * math.sin(up) + off * math.cos(up), 470 - r * math.cos(up) + off * math.sin(up))
+        tail = spline([at(40, -26), at(far * .55, -66), at(far * .88, -52), at(far + 62, 10), at(far * .88, 52), at(far * .55, 62), at(40, 26)])
+        p.poly(tail, hair)
+        p.cel(lambda q: q.poly(tail, WHITE, 0), shadow(hair), -14, -12)
+        p.inside(lambda q: q.poly(tail, WHITE, 0), lambda q: q.poly(
+            [at(far * .74, -90), at(far * .84, -34), at(far * .74, 0), at(far * .84, 36), at(far * .74, 90), at(far + 120, 90), at(far + 120, -90)], cream, 0))
+        p.path(tail + [tail[0]], 7)
+    body = [(CX - 126, 424), (CX - 46, 390), (CX + 46, 390), (CX + 126, 424), (CX + 156, 600), (CX - 156, 600)]
+    p.poly(body, robe)
+    p.cel(lambda q: q.poly(body, WHITE, 0), shadow(robe), -24, 0)
+    p.poly([(CX - 46, 390), (CX, 486), (CX + 46, 390)], shadow(skin), 6)
+    p.path([(CX + 58, 396), (CX - 30, 546)], 24)
+    p.path([(CX + 58, 396), (CX - 30, 546)], 12, cream)
+    p.path([(CX - 58, 396), (CX - 6, 486)], 24)
+    p.path([(CX - 58, 396), (CX - 6, 486)], 12, cream)
+    p.box(CX - 158, 534, CX + 158, 620, 6, sash)
+    p.box(CX - 158, 560, CX + 158, 576, 4, YELLOW, 4)
+    for side in (-1, 1):                                               # wide sleeves
+        hand = (CX + side * (250 if side > 0 else 214), (410 if side > 0 else 500) - 90 * lift)
+        cuff = [(CX + side * 104, 432), (hand[0] - side * 6, hand[1] - 26), (hand[0] + side * 22, hand[1] + 40), (hand[0] - side * 14, hand[1] + 124),
+                (CX + side * 118, 520)]
+        if side > 0:                                                   # the fan, behind her hand
+            ribs = [(hand[0] + 190 * math.cos(math.radians(a)), hand[1] - 20 + 190 * math.sin(math.radians(a))) for a in range(-128, 13, 20)]
+            p.poly([(hand[0], hand[1] - 16)] + ribs, sash)
+            inner = [(hand[0] + (x - hand[0]) * .62, hand[1] - 20 + (y - hand[1] + 20) * .62) for x, y in ribs]
+            p.poly([(hand[0], hand[1] - 16)] + inner, cream, 5)
+            for x, y in ribs:
+                p.path([(hand[0], hand[1] - 16), (x, y)], 5)
+            p.oval(hand[0] + 90, hand[1] - 118, 26, 26, YELLOW, 5)
+        p.poly(cuff, robe)
+        p.cel(lambda q: q.poly(cuff, WHITE, 0), shadow(robe), -10, -16)
+        p.path([cuff[2], cuff[3]], 22)
+        p.path([cuff[2], cuff[3]], 10, cream)
+        p.oval(hand[0], hand[1], 31, 30, skin)
+        for f in (-12, 2, 16):
+            p.path([(hand[0] + f, hand[1] - 9), (hand[0] + f, hand[1] + 8)], 5)
+        if side < 0 and state != "beaten":                             # foxfire over the other hand
+            r = 58 if state == "attack" else 40
+            flame = lambda k: spline([(hand[0] - r * .7 * k, hand[1] - 62), (hand[0] - r * .5 * k, hand[1] - 62 - r * k), (hand[0] + r * .1, hand[1] - 62 - r * 2 * k),
+                                      (hand[0] + r * .6 * k, hand[1] - 62 - r * .8 * k), (hand[0] + r * .6 * k, hand[1] - 54), (hand[0], hand[1] - 40)])
+            p.poly(flame(1), fire)
+            p.poly(flame(.5), WHITE, 0)
+    y = 246
+    for side in (-1, 1):                                               # long side locks and fox ears
+        lock = spline([(CX + side * 104, 170), (CX + side * 158, 270), (CX + side * 150, 400), (CX + side * 178, 486), (CX + side * 112, 440), (CX + side * 92, 330)])
+        p.poly(lock, hair)
+        p.cel(lambda q: q.poly(lock, WHITE, 0), shadow(hair), -12, 0)
+        p.path(lock + [lock[0]], 7)
+        tip = (CX + side * (162 if lift >= 0 else 226), 0 if lift >= 0 else 66)      # ears fold when hurt
+        p.poly([(CX + side * 34, 96), tip, (CX + side * 148, 178)], hair)
+        p.poly([(CX + side * 70, 104), (tip[0] - side * 14, tip[1] + 34), (CX + side * 130, 158)], (255, 206, 196), 5)
+    fringe = spline([(CX - 132, 292), (CX - 148, 184), (CX - 104, 100), (CX, 72), (CX + 104, 100), (CX + 148, 184), (CX + 132, 292), (CX + 112, 216),
+                     (CX + 74, 190), (CX + 34, 212), (CX, 186), (CX - 34, 212), (CX - 74, 190), (CX - 112, 216)])
+    head(p, y, skin, fringe)
+    glare(p, 268, 56, 42, (30, 180, 160), skin, shadow(hair), state)
+    if state not in ("hurt", "beaten"):
+        for side in (-1, 1):                                           # red eye paint
+            p.stroke(spline([(CX + side * 92, 262), (CX + side * 108, 246), (CX + side * 112, 226)], False), 9, sash)
+    smirk(p, 348, state, skin)
+    for side in (-1, 1):                                               # whisker marks
+        for dy in (0, 18):
+            p.stroke([(CX + side * 84, 326 + dy), (CX + side * 106, 320 + dy * 1.2)], 6, mix(skin, sash, .6))
+    hair_front(p, fringe, hair, 112)
+    p.poly(spline([(CX, 116), (CX + 16, 142), (CX, 166), (CX - 16, 142)]), sash, 5)              # forehead gem
+    return p.done()
+
+
+def hexa(state):
+    """A little demon DJ. The decks are the biggest thing about her."""
+    p, hair, skin, coat = Pen(), (240, 84, 170), (250, 212, 196), (44, 38, 72)
+    neon, horn, metal = (90, 240, 230), (92, 60, 130), (70, 66, 100)
+    lift = {"attack": 1, "hurt": -.2, "beaten": -.7}.get(state, 0)
+    for side in (-1, 1):                                               # twin tails, thrown up by the bass
+        tail = [(CX + side * 116, 130), (CX + side * 230, 70 - 46 * lift), (CX + side * 330, 110 - 80 * lift), (CX + side * 372, 230 - 110 * lift),
+                (CX + side * 356, 356 - 90 * lift), (CX + side * 318, 262 - 60 * lift), (CX + side * 286, 330 - 60 * lift),
+                (CX + side * 250, 230 - 30 * lift), (CX + side * 190, 250), (CX + side * 126, 206)]
+        p.poly(tail, hair)
+        p.cel(lambda q: q.poly(tail, WHITE, 0), shadow(hair), -10, -20)
+        p.inside(lambda q: q.poly(tail, WHITE, 0), lambda q: q.poly(
+            [(CX + side * 262, 0), (CX + side * 296, 420), (CX + side * 460, 420), (CX + side * 460, 0)], neon, 0) if state == "attack" else None)
+        p.path(tail + [tail[0]], 7)
+        p.box(CX + side * 134 - 20, 124, CX + side * 134 + 20, 206, 14, neon)
+    body = [(CX - 118, 424), (CX - 44, 390), (CX + 44, 390), (CX + 118, 424), (CX + 140, 600), (CX - 140, 600)]
+    p.poly(body, coat)
+    p.cel(lambda q: q.poly(body, WHITE, 0), shadow(coat), -22, 0)
+    p.poly([(CX - 44, 390), (CX + 44, 390), (CX + 30, 520), (CX - 30, 520)], (250, 246, 255), 6)
+    bolt(p, CX, 452, 34, .1, hair, 4)
+    for side in (-1, 1):
+        p.path([(CX + side * 48, 394), (CX + side * 34, 520)], 16)
+        p.path([(CX + side * 48, 394), (CX + side * 34, 520)], 7, neon)
+    p.box(CX - 330, 496, CX + 330, 640, 22, metal)                     # the decks
+    p.box(CX - 330, 496, CX + 330, 512, 8, light(metal), 4)
+    for side in (-1, 1):
+        p.oval(CX + side * 214, 552, 100, 36, INK)
+        p.oval(CX + side * 214, 552, 76, 26, (58, 52, 84), 4)
+        p.oval(CX + side * 214, 552, 34, 13, neon if side < 0 else hair, 4)
+    for i, h in enumerate((30, 48, 22, 56, 36)):                       # level lights
+        for q in range(int(h * (1.25 if state == "attack" else .4 if state == "beaten" else .9) / 12) + 1):
+            p.box(CX - 74 + i * 32, 578 - q * 13, CX - 52 + i * 32, 587 - q * 13, 2, ((60, 220, 130), YELLOW, RED)[min(2, q // 2)], 0)
+    for side in (-1, 1):                                               # one hand scratches, the other goes up on the attack
+        up = side > 0 and state == "attack"
+        hand = (CX + 236, 300) if up else (CX + side * 210, 524)
+        elbow = (CX + side * 214, 430) if up else (CX + side * 226, 446)
+        shaded_limb(p, [(CX + side * 108, 440), elbow, hand], 56, coat)
+        p.path([(hand[0] - 26, hand[1] - 22 + 50 * up), (hand[0] + 26, hand[1] - 22 + 50 * up)], 14, neon)
+        if up:                                                         # pointing at you
+            p.path([(hand[0] + 4, hand[1] - 8), (hand[0] + 16, hand[1] - 68)], 30)
+            p.path([(hand[0] + 4, hand[1] - 8), (hand[0] + 16, hand[1] - 68)], 17, skin)
+        p.oval(*hand, 30, 28, skin)
+        for f in (-11, 3, 16):
+            p.path([(hand[0] + f, hand[1] - 6), (hand[0] + f, hand[1] + 10)], 5)
+    fringe = [(CX - 128, 288), (CX - 148, 190), (CX - 112, 106), (CX, 72), (CX + 112, 106), (CX + 148, 190), (CX + 128, 288), (CX + 110, 210),
+              (CX + 66, 226), (CX + 52, 176), (CX - 6, 222), (CX - 30, 172), (CX - 74, 224), (CX - 106, 206)]
+    head(p, 246, skin, fringe)
+    glare(p, 264, 56, 43, (230, 60, 160), skin, shadow(hair), state)
+    smirk(p, 346, state, skin)
+    hair_front(p, fringe, hair, 114)
+    p.path(spline([(CX - 146, 230), (CX - 128, 104), (CX, 54), (CX + 128, 104), (CX + 146, 230)], False), 30)      # headphones
+    p.path(spline([(CX - 146, 230), (CX - 128, 104), (CX, 54), (CX + 128, 104), (CX + 146, 230)], False), 16, metal)
+    for side in (-1, 1):
+        p.box(CX + side * 150 - 30, 206, CX + side * 150 + 30, 314, 24, metal)
+        p.box(CX + side * 156 - 15, 226, CX + side * 156 + 15, 294, 12, neon, 5)
+    for side in (-1, 1):                                               # horns
+        spike = spline([(CX + side * 40, 74), (CX + side * 58, 30), (CX + side * 116, 4), (CX + side * 130, 10), (CX + side * 116, 50), (CX + side * 112, 100), (CX + side * 76, 88)])
+        p.poly(spike, horn)
+        p.cel(lambda q: q.poly(spike, WHITE, 0), shadow(horn), -8, -4)
+        p.path(spike + [spike[0]], 7)
+        p.path([(CX + side * 66, 54), (CX + side * 104, 66)], 5)
+        p.path([(CX + side * 82, 30), (CX + side * 114, 40)], 5)
+    return p.done()
+
+
 # ---- arenas: 1080 x 800, behind the boss ------------------------------------------------------------------
 def teahouse(d, rng):
     for i in range(5):                                                 # volcano windows between dark beams
@@ -482,6 +622,54 @@ def scroll(d, rng):
     for _ in range(26):
         x, y, r = rng.randrange(1080), rng.randrange(230, 800), rng.randrange(2, 9)
         d.ellipse([x - r, y - r, x + r, y + r], fill=(52, 48, 74))
+
+
+def shrine(d, rng):
+    """A gate on a hill at night, with paper lanterns and foxfire."""
+    d.ellipse([360, 210, 720, 570], fill=(240, 226, 190))
+    for base, c in ((610, (34, 58, 92)), (690, (26, 44, 74))):
+        d.polygon([(-20, 820)] + [(x, base - rng.randrange(0, 90)) for x in range(-20, 1120, 90)] + [(1100, 820)], fill=c)
+    red, dark = (196, 56, 60), (120, 30, 50)
+    for x in (150, 870):
+        d.polygon([(x + 6, 380), (x + 54, 380), (x + 62, 800), (x - 2, 800)], fill=red)
+        d.polygon([(x + 42, 380), (x + 54, 380), (x + 62, 800), (x + 46, 800)], fill=dark)
+        d.rectangle([x - 10, 760, x + 70, 800], fill=(40, 30, 50))
+    d.polygon([(40, 296), (540, 326), (1040, 296), (1020, 366), (540, 384), (60, 366)], fill=red)
+    d.polygon([(30, 276), (540, 306), (1050, 276), (1040, 312), (540, 336), (40, 312)], fill=(50, 32, 54))
+    d.rectangle([130, 436, 950, 470], fill=red)
+    d.rectangle([130, 462, 950, 474], fill=dark)
+    for x, y in ((60, 500), (276, 540), (804, 540), (1020, 500)):
+        d.line([(x, y - 80), (x, y)], fill=(30, 20, 40), width=5)
+        d.ellipse([x - 62, y - 26, x + 62, y + 98], fill=(130, 70, 80))
+        d.ellipse([x - 42, y - 4, x + 42, y + 84], fill=(255, 176, 90))
+        for q in (18, 40, 62):
+            d.line([(x - 40, y + q), (x + 40, y + q)], fill=(220, 120, 70), width=4)
+        d.rectangle([x - 20, y - 12, x + 20, y], fill=(40, 26, 44))
+        d.rectangle([x - 20, y + 80, x + 20, y + 92], fill=(40, 26, 44))
+    for _ in range(34):
+        x, y, r = rng.randrange(1080), rng.randrange(220, 800), rng.randrange(3, 9)
+        d.ellipse([x - r, y - r, x + r, y + r], fill=(130, 236, 224))
+
+
+def club(d, rng):
+    """Speaker stacks, spotlights and a wall of level lights."""
+    for x, lean, c in ((120, 330, (86, 40, 130)), (400, -190, (36, 86, 140)), (680, 190, (120, 36, 110)), (960, -330, (36, 100, 130))):
+        d.polygon([(x - 12, 200), (x + 12, 200), (x + lean + 110, 800), (x + lean - 110, 800)], fill=c)
+        d.rounded_rectangle([x - 34, 176, x + 34, 222], 10, fill=(20, 16, 40))
+    for i in range(15):
+        x, tall = 36 + i * 72, rng.randrange(3, 10)
+        for q in range(tall):
+            c = ((60, 200, 190), (240, 90, 170), (255, 206, 80))[min(2, q // 4)]
+            d.rounded_rectangle([x - 26, 760 - q * 34, x + 26, 784 - q * 34], 6, fill=mix(c, (30, 20, 60), .45))
+    for x in (0, 860):
+        for y in (330, 566):
+            d.rounded_rectangle([x, y, x + 220, y + 224], 18, fill=(24, 20, 46))
+            d.rounded_rectangle([x + 8, y + 8, x + 212, y + 216], 14, outline=(90, 230, 224), width=5)
+            for r, c in ((88, (60, 54, 96)), (66, (36, 32, 62)), (28, (240, 90, 170))):
+                d.ellipse([x + 110 - r, y + 112 - r, x + 110 + r, y + 112 + r], fill=c)
+    for _ in range(44):                                                # confetti
+        x, y = rng.randrange(1080), rng.randrange(220, 800)
+        d.rectangle([x, y, x + 10, y + 16], fill=rng.choice([(255, 206, 80), (90, 240, 230), (240, 90, 170), (240, 240, 255)]))
 
 
 # ---- body moves: what the viewer does ---------------------------------------------------------------------

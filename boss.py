@@ -91,6 +91,22 @@ BOSSES = {
                      name="BRUSHIDO", arena=ba.scroll, sky=((120, 92, 110), (238, 214, 186)), floor=(56, 42, 62),
                      still="WET INK. DON'T SMUDGE IT", beaten="BRUSHIDO RAN OUT OF INK",
                      titles=["Brushido paints his enemies out of the story", "Can your fingers beat Brushido's brush?"]),
+    "kitsura": dict(draw=ba.kitsura, moves=("thumb", "winks"), bpm=(94, 101, 108, 115),
+                    beats=(((0, 1, 2.5), (0, 1.5, 2.5), (0, 1, 2.5, 3)),                # hop, hop, pounce
+                           ((0, 1, 1.5, 2.5, 3), (0, .5, 1.5, 2.5), (0, 1, 2, 2.5, 3.5)),
+                           ((0, .5, 1.5, 2, 2.5, 3.5), (0, 1, 1.5, 2.5, 3, 3.5), (0, .5, 1, 1.5, 2.5)),
+                           ((0, .5, 1, 1.5, 2.5, 3, 3.5), (0, .5, 1.5, 2, 2.5, 3, 3.5), (0, 1, 1.5, 2, 2.5, 3.5))),
+                    name="KITSURA", arena=ba.shrine, sky=((14, 22, 56), (60, 70, 130)), floor=(20, 34, 62),
+                    still="FOXES CHASE WHAT RUNS", beaten="KITSURA TUCKS HER TAILS",
+                    titles=["Can you outfox Kitsura?", "Kitsura has four tails and no patience"]),
+    "hexa": dict(draw=ba.hexa, moves=("toes", "clench"), bpm=(108, 113, 118, 124),
+                 beats=(((0, 1, 2), (0, 1, 2, 3), (0, 2, 3)),                          # four on the floor, then the offbeats
+                        ((0, 1, 2, 3, 3.5), (0, 1, 2, 2.5, 3), (0, .5, 1, 2, 3)),
+                        ((0, 1, 1.5, 2, 3, 3.5), (0, .5, 1, 2, 3, 3.5), (0, 1, 1.5, 2, 2.5, 3)),
+                        ((0, .5, 1, 1.5, 2, 3, 3.5), (0, 1, 1.5, 2, 2.5, 3, 3.5), (0, .5, 1, 2, 2.5, 3, 3.5))),
+                 name="DJ HEXA", arena=ba.club, sky=((20, 12, 46), (74, 34, 110)), floor=(28, 18, 56),
+                 still="FREEZE. SHE CUT THE MUSIC", beaten="DJ HEXA GOT UNPLUGGED",
+                 titles=["DJ Hexa drops the beat. Don't drop yours", "Can your toes keep up with DJ Hexa?"]),
 }
 
 
