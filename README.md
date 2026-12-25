@@ -1,5 +1,13 @@
 # Ball gates
 
+## Boss battles (by hand for now, not automated: Borty 2026-12-24)
+`boss.py` makes play-along boss fights on a 3D road. Two exercises per boss (`winks`, `thumb`, `clench`, `toes`), each
+shown for one bar with a 3 2 1. About 35 seconds, four short rounds: taps, charge-ups, "stay still" attacks, then one side holds while the other taps, then a finisher.
+Bosses, all our own designs: Kettlor, Mothlock, Gongzo, Marlina, Nimbra, Brushido, Kitsura, DJ Hexa. Each has its own tune (`TUNES` in
+`rhythm_sound.py`), speeds and beat patterns. To add one: a draw function and an arena in `boss_art.py`, a tune, an entry in `BOSSES`.
+
+    python boss.py --boss gongzo --out samples
+
 ## Rhythm games (what gets posted since 2026-12-24)
 `rhythm.py` makes play-along videos: a cartoon character shows the move while coloured notes fall to a beat, over
 four levels: `wink` (eyebrows join at level 3, speed stays the same), `fingers` (thumb to each finger), `feet` (monster in
@@ -8,7 +16,7 @@ others tap (not in `fingers`: one thumb). All characters are our own designs: ne
 clothed and goofy; `feet` and `clench` stay monsters and animals.
 
     python rhythm.py --game wink --out samples      # one video
-    python rhythm.py --daily 2                      # two different games into queue/ (the daily run)
+    python rhythm.py --daily 2                      # two different games into queue/
 
 `rhythm_art.py` has the pen and all the characters, `rhythm_sound.py` writes the music. To add a game: one draw function and one
 entry in `GAMES`. The ball formats below still work by hand but are no longer in the daily run.

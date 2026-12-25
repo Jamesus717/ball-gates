@@ -286,8 +286,8 @@ class Show:
         return sum(1 for s, _ in self.c["levels"] if s <= t + 1e-6)
 
 
-def render(chart, mp4):
-    show, tmp_v, tmp_a = Show(chart), mp4 + ".video.mp4", mp4 + ".audio.wav"
+def render(chart, mp4, show=None):
+    show, tmp_v, tmp_a = show or Show(chart), mp4 + ".video.mp4", mp4 + ".audio.wav"
     ff = imageio_ffmpeg.get_ffmpeg_exe()
     enc = subprocess.Popen([ff, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
                             "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
