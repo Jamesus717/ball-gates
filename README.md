@@ -2,8 +2,8 @@
 
 ## Boss battles (by hand for now, not automated: Borty 2026-12-24)
 `boss.py` makes play-along boss fights on a 3D road. Two exercises per boss (`winks`, `thumb`, `clench`, `toes`), each
-shown for a bar before it starts. Four rounds: taps, charge-ups, "stay still" attacks, then one side holds while the other taps, then a finisher.
-Bosses, all our own designs: Kettlor, Mothlock, Gongzo, Marlina. Each has its own tune (`TUNES` in
+shown for one bar with a 3 2 1. About 35 seconds, four short rounds: taps, charge-ups, "stay still" attacks, then one side holds while the other taps, then a finisher.
+Bosses, all our own designs: Kettlor, Mothlock, Gongzo, Marlina, Nimbra, Brushido. Each has its own tune (`TUNES` in
 `rhythm_sound.py`), speeds and beat patterns. To add one: a draw function and an arena in `boss_art.py`, a tune, an entry in `BOSSES`.
 
     python boss.py --boss gongzo --out samples

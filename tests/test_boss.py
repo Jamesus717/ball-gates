@@ -11,14 +11,13 @@ CASES = [(b, s) for b in boss.BOSSES for s in range(25)]
 def test_battle_is_playable(name, seed):
     c = boss.make_chart(name, seed)
     assert c == boss.make_chart(name, seed)
-    assert 45 < c["seconds"] < 60
+    assert 30 < c["seconds"] < 42
     moves = [m for _, m in c["rounds"]]
     assert len(set(moves)) == 2 and moves[0] == moves[1] and moves[2] == moves[3]
-    for t, _ in c["rounds"][::2]:                                           # shown first, then 3 2 1 go, nothing to press in either
-        intro = [b for b in c["bars"] if t <= b[0]][:2]
-        assert [b[2] for b in intro] == [-2, 0]
-        assert not [n for n in c["notes"] if t <= n[0] < t + 8 * intro[0][1] - .001]
-        assert 4 * intro[0][1] >= boss.APPROACH                         # notes never show up during the demo
+    for t, _ in c["rounds"][::2]:                                           # one bar to see the move and count in, nothing to press
+        intro = [b for b in c["bars"] if t <= b[0]][0]
+        assert intro[2] == -2 and 4 * intro[1] >= boss.APPROACH
+        assert not [n for n in c["notes"] if t <= n[0] < t + 4 * intro[1] - .001]
     if "thumb" in moves:
         at = moves.index("thumb")
         start, stop = c["rounds"][at][0], c["rounds"][2][0] if at == 0 else c["end"]
@@ -35,7 +34,7 @@ def test_battle_is_playable(name, seed):
             assert b - (a + dur) >= boss.GAP - .001                     # time to let go before the next one
     for a, b in c["still"]:                                            # stay still means nothing to press
         assert all(at + dur <= a or at >= b - .001 for at, _, dur in c["notes"])
-    assert len(c["still"]) == 2
+    assert len(c["still"]) == 1
     assert all(at + dur < c["end"] for at, _, dur in c["notes"])
 
 
@@ -72,9 +71,9 @@ def test_every_scene_draws(name):
 def test_every_boss_is_its_own_challenge():
     tunes = [TUNES[b] for b in boss.BOSSES]
     for key in ("hook", "prog", "bass", "lead", "lanes"):
-        assert len({t[key] for t in tunes}) == 4
-    assert len({b["bpm"] for b in boss.BOSSES.values()}) == len({b["beats"] for b in boss.BOSSES.values()}) == 4
-    assert len({b["moves"] for b in boss.BOSSES.values()}) == 4
+        assert len({t[key] for t in tunes}) == len(tunes)
+    assert len({b["bpm"] for b in boss.BOSSES.values()}) == len({b["beats"] for b in boss.BOSSES.values()}) == len(tunes)
+    assert len({b["moves"] for b in boss.BOSSES.values()}) == len(tunes)      # every pair of exercises once
 
 
 def test_captions_and_turns():
@@ -82,4 +81,4 @@ def test_captions_and_turns():
         meta = boss.meta_for(boss.make_chart(name, 1))
         assert len(meta["title"]) <= 100 and "stay still" in meta["caption"]
         assert buffer_post.is_duel(f"boss_{name}_x.mp4", meta)           # keeps its YouTube place
-    assert sorted(b for d in (10, 11) for b in boss.daily_bosses(d, 2)) == sorted(boss.BOSSES)
+    assert sorted(b for d in (9, 10, 11) for b in boss.daily_bosses(d, 2)) == sorted(boss.BOSSES)

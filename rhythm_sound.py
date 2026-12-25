@@ -27,6 +27,12 @@ TUNES = {
     "marlina": dict(key=50, prog=(0, 5, 0, 10), bass=(0, .75, 1, 1.75, 2, 2.75, 3, 3.75), kick=(0, 2), snare=(1, 3), hat=(.75, 1.75, 2.75, 3.75),
                     chords=(0, 2), lead=(1, .8, .9, .5, .6, .3), fade=11, up=24, lanes=(12, 14, 19, 21),
                     hook=((0, 0), (.75, 2), (1, 3), (1.75, 5), (2, 7), (2.75, 5), (3, 3), (4, 5), (4.75, 7), (5, 9), (5.75, 7), (6, 5), (6.75, 2), (7, 0))),
+    "nimbra": dict(key=48, prog=(0, 3, 10, 8), bass=(0, .5, 2, 3), kick=(0, .5, 2), snare=(1, 3), hat=(0, .5, 1, 1.5, 2, 2.5, 3, 3.5), chords=(0, 1.5),
+                   lead=(1, .3, .6, .15, .3), fade=6, up=24, lanes=(19, 24, 27, 31),
+                   hook=((0, 12), (.5, 7), (1, 3), (2, 10), (2.5, 7), (3, 3), (4, 12), (4.5, 14), (5, 15), (6, 14), (6.5, 10), (7, 7))),
+    "brushido": dict(key=47, prog=(0, 8, 5, 10), bass=(0, 2, 3), kick=(0, 2, 2.5), snare=(3,), hat=(1.5, 2.5), chords=(0, 3),
+                     lead=(1, .85, .75, .65, .5, .4, .3), fade=7, up=24, lanes=(12, 13, 17, 19),
+                     hook=((0, 0), (1, 1), (2, 5), (2.5, 7), (3, 5), (4, 8), (5, 7), (6, 5), (6.5, 1), (7, 0))),
 }
 
 
@@ -110,8 +116,10 @@ def compose(chart, path):
             if int(s // 4) == b % 2:
                 put(t0 + (s % 4) * spb, f"hook{up}", lambda up=up: tone(hz(key + tune["up"] + up), 1.2 if tune["fade"] < 4 else .4, .22,
                                                                       tune["fade"], tune["lead"]))
-        if level < 0:
-            put(t0, "kick", kick)
+        if level < 0:                             # the demo bar also counts 3 2 1 go
+            for k in range(4):
+                put(t0 + k * spb, f"count{k == 3}", lambda k=k: tone(hz(81 if k == 3 else 76), .16, .35, 18, (1, .3)))
+                put(t0 + k * spb, "kick", kick, .7)
             return
         for s in tune["kick"]:
             put(t0 + s * spb, "kick", kick)

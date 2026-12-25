@@ -188,6 +188,187 @@ def marlina(state):
     return p.done()
 
 
+def glare(p, y, gap, rx, iris, skin, brow, state):
+    """Anime villain eyes: big and glossy, half shut under angry brows."""
+    for side in (-1, 1):
+        x = CX + side * gap
+        if state == "beaten":
+            for a in (-1, 1):
+                p.path([(x - rx * .6, y - a * rx * .6), (x + rx * .6, y + a * rx * .6)], 11)
+        elif state == "hurt":
+            shut_eye(p, x, y, rx * .9, side, True)
+        else:
+            anime_eye(p, x, y, rx, rx * 1.12, (255, 80, 60) if state == "attack" else iris, .06 if state == "attack" else .24, side)
+        low = {"hurt": 6, "beaten": -16}.get(state, 16)                # inner end dips when angry, lifts when beaten
+        p.stroke([(x - side * rx * .95, y - rx * 1.2 + low), (x, y - rx * 1.32), (x + side * rx * 1.15, y - rx * 1.5 - low * .6)], 17, brow)
+        blush(p, x + side * rx * .5, y + rx * 1.35, rx * .42, skin)
+
+
+def smirk(p, y, state, skin):
+    if state == "attack":
+        jaws = spline([(CX - 50, y - 8), (CX, y + 2), (CX + 50, y - 14), (CX + 30, y + 34), (CX, y + 42), (CX - 30, y + 34)])
+        p.poly(jaws, (140, 30, 60), 6)
+        for side in (-1, 1):
+            p.poly([(CX + side * 38, y - 4), (CX + side * 18, y), (CX + side * 27, y + 20)], WHITE, 3)
+    elif state in ("hurt", "beaten"):
+        p.path(spline([(CX - 36, y + 12), (CX - 12, y), (CX + 12, y + 12), (CX + 36, y)], False), 8)
+    else:
+        p.stroke(spline([(CX - 44, y + 4), (CX - 4, y + 12), (CX + 46, y - 14)], False), 11)
+        p.poly([(CX + 14, y + 8), (CX + 32, y), (CX + 26, y + 22)], WHITE, 3)
+    p.stroke([(CX - 3, y - 42), (CX + 6, y - 34), (CX - 2, y - 28)], 6, mix(skin, INK, .6))
+
+
+def jaw_of(y):
+    return spline([(CX - 118, y - 70), (CX - 116, y + 20), (CX - 84, y + 92), (CX, y + 142), (CX + 84, y + 92), (CX + 116, y + 20),
+                   (CX + 118, y - 70), (CX + 70, y - 126), (CX, y - 142), (CX - 70, y - 126)])
+
+
+def head(p, y, skin, fringe):
+    """The face, with the fringe's shadow on the forehead. Eyes go on next, then hair_front()."""
+    jaw = jaw_of(y)
+    p.poly(jaw, skin)
+    p.cel(lambda q: q.poly(jaw, WHITE, 0), shadow(skin), -16, -10)
+    p.inside(lambda q: q.poly(jaw, WHITE, 0), lambda q: q.poly([(x, v + 16) for x, v in fringe], shadow(skin), 0))
+    p.path(jaw + [jaw[0]], 7)
+
+
+def hair_front(p, fringe, hair, shine_y):
+    """The fringe, with a zigzag band of shine."""
+    shape = lambda q: q.poly(fringe, WHITE, 0)
+    p.poly(fringe, hair)
+    p.cel(shape, shadow(hair), 0, -16)
+    band = [(x, shine_y + ((x - CX) / 26) ** 2 + (12 if i % 2 else -6)) for i, x in enumerate(range(CX - 130, CX + 131, 20))]
+    p.inside(shape, lambda q: q.poly(band + [(x, y - 18) for x, y in reversed(band)], light(hair), 0))
+    p.path(list(fringe) + [fringe[0]], 7)
+
+
+def bolt(p, x, y, size, lean=0, col=YELLOW, line=6):
+    pts = ((.1, -1), (-.45, .12), (-.06, .08), (-.3, 1), (.46, -.2), (.08, -.16), (.42, -1))
+    p.poly([(x + size * (a - lean * b), y + size * b) for a, b in pts], col, line)
+
+
+def nimbra(state):
+    """The storm conductor: cloud hair, a long coat, and an orchestra of lightning."""
+    p, cloud, skin, coat = Pen(), (206, 214, 248), (246, 206, 178), (52, 44, 116)
+    gold, lining = (255, 206, 70), (112, 78, 200)
+    up = {"attack": -150, "hurt": 30, "beaten": 120}.get(state, -30)
+    puffs = [(-196, 250, 66), (-226, 170, 74), (-176, 112, 78), (-92, 88, 76), (4, 84, 78), (100, 90, 76), (184, 118, 76), (226, 184, 72),
+             (190, 262, 64)]
+    for x, y, r in puffs:                                              # her hair is a thundercloud
+        p.oval(CX + x, y + 12, r + 8, r + 4, shadow(cloud))
+    for x, y, r in puffs:
+        p.oval(CX + x - 6, y + 2, r - 12, r - 14, cloud, 0)
+    if state != "beaten":
+        for side in (-1, 1):
+            bolt(p, CX + side * 262, 300 if state == "attack" else 286, 74 if state == "attack" else 50, side * .2)
+    for side in (-1, 1):                                               # coat tails, blown open
+        tail = spline([(CX + side * 90, 400), (CX + side * 230, 452), (CX + side * 318, 600), (CX + side * 60, 600)])
+        p.poly(tail, lining)
+    chest = [(CX - 132, 418), (CX - 52, 384), (CX + 52, 384), (CX + 132, 418), (CX + 150, 600), (CX - 150, 600)]
+    p.poly(chest, coat)
+    p.cel(lambda q: q.poly(chest, WHITE, 0), shadow(coat), -24, 0)
+    p.poly([(CX - 40, 386), (CX + 40, 386), (CX, 500)], WHITE, 6)
+    p.poly([(CX - 40, 408), (CX, 426), (CX - 40, 450)], gold, 5)       # bow tie
+    p.poly([(CX + 40, 408), (CX, 426), (CX + 40, 450)], gold, 5)
+    p.oval(CX, 428, 13, 13, gold, 5)
+    for y in (520, 564):
+        for side in (-1, 1):
+            p.oval(CX + side * 46, y, 12, 12, gold, 4)
+    for side in (-1, 1):                                               # both arms conduct
+        lift = up if side > 0 else up * .55 + 40
+        elbow, hand = (CX + side * 236, 470 + lift * .25), (CX + side * 306, 390 + lift)
+        shaded_limb(p, [(CX + side * 120, 440), elbow, hand], 62, coat)
+        p.path([(hand[0] - 30, hand[1] + 14), (hand[0] + 30, hand[1] + 14)], 30)
+        p.path([(hand[0] - 28, hand[1] + 14), (hand[0] + 28, hand[1] + 14)], 17, gold)
+        if side > 0:                                                   # the baton
+            p.path([(hand[0] - 8, hand[1] - 6), (hand[0] + 50, hand[1] - 150)], 15)
+            p.path([(hand[0] - 8, hand[1] - 6), (hand[0] + 50, hand[1] - 150)], 5, WHITE)
+            if state != "beaten":
+                p.twinkle(hand[0] + 50, hand[1] - 150, 46 if state == "attack" else 30, gold)
+        p.oval(hand[0], hand[1] - 18, 32, 30, WHITE)
+        for f in (-13, 2, 17):
+            p.path([(hand[0] + f, hand[1] - 26), (hand[0] + f, hand[1] - 10)], 5)
+    p.poly([(CX - 100, 414), (CX - 128, 322), (CX - 40, 390)], coat)     # high collar
+    p.poly([(CX + 100, 414), (CX + 128, 322), (CX + 40, 390)], coat)
+    fringe = spline([(CX - 134, 262), (CX - 146, 170), (CX - 96, 96), (CX, 76), (CX + 96, 96), (CX + 146, 170), (CX + 134, 262),
+                     (CX + 104, 196), (CX + 64, 172), (CX + 30, 206), (CX - 12, 168), (CX - 52, 202), (CX - 96, 178), (CX - 112, 212)])
+    head(p, 246, skin, fringe)
+    glare(p, 262, 56, 42, (150, 90, 255), skin, mix(cloud, INK, .6), state)
+    smirk(p, 344, state, skin)
+    hair_front(p, fringe, cloud, 112)
+    bolt(p, CX + 92, 134, 44, .1, gold, 5)                             # hair clip
+    return p.done()
+
+
+def brushido(state):
+    """An ink swordsman. The sword is a brush, and it is taller than he is."""
+    p, hair, skin, robe = Pen(), (54, 50, 84), (238, 190, 150), (232, 226, 214)
+    red, wood, ink = (214, 58, 62), (176, 112, 66), (36, 32, 62)
+    swing = {"attack": 1, "hurt": -.25, "beaten": -.6}.get(state, 0)
+    tail = [(CX + 10, 96), (CX + 90, 20), (CX + 210, 14), (CX + 170, 52), (CX + 292, 78), (CX + 206, 104), (CX + 280, 176),
+            (CX + 170, 152), (CX + 90, 170)]
+    p.poly(tail, hair)                                                 # ponytail, flying
+    p.cel(lambda q: q.poly(tail, WHITE, 0), shadow(hair), -6, -18)
+    scarf = spline([(CX - 70, 398), (CX - 220, 372 - 20 * swing), (CX - 330, 420 - 60 * swing), (CX - 428, 372 - 60 * swing), (CX - 396, 452 - 50 * swing),
+                    (CX - 300, 486 - 30 * swing), (CX - 180, 440)])
+    p.poly(scarf, red)
+    p.cel(lambda q: q.poly(scarf, WHITE, 0), shadow(red), 0, -16)
+    p.path(scarf + [scarf[0]], 7)
+    body = [(CX - 142, 424), (CX - 50, 392), (CX + 50, 392), (CX + 142, 424), (CX + 172, 600), (CX - 172, 600)]
+    p.poly(body, robe)
+    p.cel(lambda q: q.poly(body, WHITE, 0), shadow(robe), -24, 0)
+    p.inside(lambda q: q.poly(body, WHITE, 0), lambda q: [q.oval(CX + x, y, r, r * .8, ink, 0) for x, y, r in
+             ((-120, 590, 62), (-70, 560, 24), (128, 520, 20), (150, 580, 44), (96, 570, 13), (-140, 500, 12))])   # ink splashes
+    p.poly([(CX - 50, 392), (CX + 6, 500), (CX + 50, 392)], shadow(skin), 6)
+    p.path([(CX + 62, 398), (CX - 34, 560)], 20)
+    p.path([(CX + 62, 398), (CX - 34, 560)], 8, red)
+    p.box(CX - 176, 556, CX + 176, 620, 6, ink)
+    # the brush: held across him, swung overhead when he attacks
+    ang = -34 - 34 * swing
+    mid = (CX + 150, 452 - 70 * max(0, swing) + 60 * max(0, -swing))
+    at = lambda r, off=0: (mid[0] + r * math.cos(math.radians(ang)) - off * math.sin(math.radians(ang)),
+                           mid[1] + r * math.sin(math.radians(ang)) + off * math.cos(math.radians(ang)))
+    p.path([at(-330), at(150)], 34)
+    p.path([at(-330), at(150)], 20, wood)
+    p.path([at(-320, -4), at(140, -4)], 5, light(wood))
+    p.path([at(110), at(156)], 46)
+    p.path([at(112), at(154)], 32, YELLOW)
+    tip = spline([at(150, -22), at(196, -42), at(250, -26), at(316, 6), at(250, 30), at(196, 42), at(150, 22)])
+    p.poly(tip, WHITE)
+    p.inside(lambda q: q.poly(tip, WHITE, 0), lambda q: q.poly([at(214, -60), at(230, -14), at(212, 10), at(232, 60), at(340, 60), at(340, -60)], ink, 0))
+    p.path(tip + [tip[0]], 7)
+    if state == "attack":
+        for r, off, size in ((348, -34, 17), (372, 16, 24), (340, 58, 13), (300, -72, 11)):
+            p.oval(*at(r, off), size, size, ink, 0)
+    for side, grip in ((-1, -190), (1, 30)):
+        hand = at(grip)
+        shaded_limb(p, [(CX + side * 126, 446), (CX + side * (170 if side < 0 else 220), 520 - 40 * max(0, swing)), hand], 66, robe)
+        p.oval(*hand, 34, 32, skin)
+        for f in (-12, 3, 17):
+            p.path([(hand[0] + f, hand[1] - 10), (hand[0] + f, hand[1] + 8)], 5)
+    y = 236
+    for side in (-1, 1):
+        p.oval(CX + side * 122, y + 22, 24, 36, skin)
+    fringe = [(CX - 126, 288), (CX - 150, 190), (CX - 116, 106), (CX - 40, 66), (CX + 50, 66), (CX + 120, 108), (CX + 150, 190), (CX + 126, 288),
+              (CX + 108, 204), (CX + 84, 232), (CX + 58, 160), (CX + 14, 226), (CX - 8, 154), (CX - 56, 222), (CX - 72, 162), (CX - 100, 232),
+              (CX - 110, 206)]
+    head(p, y, skin, fringe)
+    glare(p, 246, 56, 41, (240, 170, 40), skin, hair, state)
+    p.inside(lambda q: q.poly(jaw_of(y), WHITE, 0), lambda q: q.poly(
+        [(CX - 130, 296), (CX - 60, 284), (CX - 10, 304), (CX + 40, 290), (CX + 130, 300), (CX + 100, 400), (CX - 100, 400)], red, 0))  # scarf over mouth
+    p.path(spline([(CX - 114, 296), (CX - 60, 286), (CX - 10, 304), (CX + 40, 292), (CX + 114, 298)], False), 7)
+    for a, b in (((CX - 70, 320), (CX - 20, 344)), ((CX + 78, 318), (CX + 26, 348))):
+        p.stroke([a, ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 6), b], 8, shadow(red))
+    wrap = spline([(CX - 124, 366), (CX, 398), (CX + 124, 366), (CX + 140, 412), (CX, 446), (CX - 140, 412)])
+    p.poly(wrap, red)
+    p.cel(lambda q: q.poly(wrap, WHITE, 0), shadow(red), 0, -14)
+    p.path(wrap + [wrap[0]], 7)
+    hair_front(p, fringe, hair, 104)
+    p.path([(CX - 14, 72), (CX + 48, 72)], 30)
+    p.path([(CX - 14, 72), (CX + 48, 72)], 16, red)                    # hair tie
+    return p.done()
+
+
 # ---- arenas: 1080 x 800, behind the boss ------------------------------------------------------------------
 def teahouse(d, rng):
     for i in range(5):                                                 # volcano windows between dark beams
@@ -255,6 +436,52 @@ def palace(d, rng):
     for _ in range(40):
         x, y, r = rng.randrange(1080), rng.randrange(220, 800), rng.randrange(5, 20)
         d.ellipse([x - r, y - r, x + r, y + r], outline=(200, 240, 250), width=3)
+
+
+def storm(d, rng):
+    """A bandstand above the clouds."""
+    for x, y, lean in ((150, 200, 1), (905, 180, -1)):
+        pts = [(x, y)]
+        for i in range(7):
+            pts.append((pts[-1][0] + lean * rng.randrange(-44, 58), pts[-1][1] + rng.randrange(44, 74)))
+        d.line(pts, fill=(150, 130, 240), width=22, joint="curve")
+        d.line(pts, fill=(255, 246, 190), width=9, joint="curve")
+    for row, c in enumerate(((58, 56, 116), (78, 78, 146), (108, 108, 180))):
+        for i in range(10):
+            x, y, r = i * 126 + row * 44 - 40, 640 + row * 66 + rng.randrange(-26, 26), rng.randrange(84, 128)
+            d.ellipse([x - r, y - r * .7, x + r, y + r * .7], fill=c)
+    for i in range(4):                                                 # music stands with glowing scores
+        for side in (-1, 1):
+            x, y = 540 + side * (250 + i * 74), 700 - i * 34
+            d.line([(x, y), (x, 800)], fill=(30, 26, 60), width=8)
+            d.polygon([(x - 34, y - 40), (x + 34, y - 40), (x + 28, y + 8), (x - 28, y + 8)], fill=(255, 214, 110))
+            for q in (-26, -14):
+                d.line([(x - 22, y + q), (x + 22, y + q)], fill=(120, 80, 90), width=4)
+    for _ in range(90):
+        x, y = rng.randrange(1080), rng.randrange(800)
+        d.line([(x, y), (x - 8, y + 30)], fill=(130, 140, 210), width=3)
+
+
+def scroll(d, rng):
+    """An ink painting: red sun, brush mountains, bamboo."""
+    d.ellipse([330, 250, 750, 670], fill=(206, 62, 56))
+    for base, tall, c in ((640, 230, (176, 160, 158)), (720, 200, (128, 114, 128)), (800, 170, (80, 72, 98))):
+        x, pts = -40, [(-40, 820)]
+        while x < 1140:
+            pts.append((x, base - rng.randrange(tall // 3, tall)))
+            x += rng.randrange(60, 120)
+            pts.append((x, base - rng.randrange(0, tall // 4)))
+            x += rng.randrange(50, 90)
+        d.polygon(pts + [(1160, 820)], fill=c)
+    for x in (60, 128, 950, 1024):
+        for y in range(230, 800, 92):
+            d.rounded_rectangle([x - 14, y, x + 14, y + 86], 8, fill=(52, 48, 74))
+        for y in (300, 420, 560):
+            for side in (-1, 1):
+                d.polygon([(x, y), (x + side * 52, y - 26), (x + side * 96, y + 14), (x + side * 46, y + 4)], fill=(52, 48, 74))
+    for _ in range(26):
+        x, y, r = rng.randrange(1080), rng.randrange(230, 800), rng.randrange(2, 9)
+        d.ellipse([x - r, y - r, x + r, y + r], fill=(52, 48, 74))
 
 
 # ---- body moves: what the viewer does ---------------------------------------------------------------------

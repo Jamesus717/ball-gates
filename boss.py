@@ -3,8 +3,8 @@
     python boss.py --daily 2                        # 2 different bosses into queue/ (what run_daily.sh does)
     python boss.py --boss kettlor --out samples
 
-Two exercises per boss, each shown first. Four rounds, each harder than the last: taps, then charge-ups, then "stay still" attacks, then
-one side holding while the other taps. Then a finisher. Like rhythm.py, one chart drives picture, music and notes.
+Two exercises per boss, each shown for one bar with a 3 2 1. Four short rounds: taps, then charge-ups, then a "stay still"
+attack, then one side holding while the other taps. Then a finisher. About 35 seconds: people watch a reel for 15 to 20. Like rhythm.py, one chart drives picture, music and notes.
 """
 import argparse
 import json
@@ -22,7 +22,7 @@ import rhythm_art as art
 from rhythm import H, W, pressed
 
 HORIZON, HIT, FAR = 830, 1270, 4.5
-APPROACH, OUTRO = 1.9, 3.4
+APPROACH, OUTRO = 1.9, 2.6
 GAP = .24
 COLOURS = {2: (art.RED, art.BLUE), 4: art.FINGERS}
 ROUND_COLOURS = ((60, 215, 130), (255, 205, 50), (255, 140, 40), (255, 70, 90))
@@ -75,6 +75,22 @@ BOSSES = {
                   name="MARLINA", arena=ba.palace, sky=((10, 50, 100), (30, 130, 160)), floor=(12, 50, 84),
                     still="ONE TWITCH AND SHE STRIKES", beaten="MARLINA BOWS TO YOU",
                     titles=["Can you out-duel Marlina?", "Marlina: the fastest blade in the sea"]),
+    "nimbra": dict(draw=ba.nimbra, moves=("winks", "toes"), bpm=(98, 104, 110, 116),
+                   beats=(((0, .5, 2), (0, 2, 2.5), (0, .5, 2, 3)),                    # a flash, a gap, then the thunder
+                          ((0, .5, 2, 2.5), (0, .5, 1.5, 2, 3), (0, 1, 1.5, 2, 3)),
+                          ((0, .5, 1.5, 2, 3, 3.5), (0, .5, 1, 2, 2.5, 3.5), (0, .5, 1.5, 2, 2.5)),
+                          ((0, .5, 1, 2, 2.5, 3, 3.5), (0, .5, 1.5, 2, 2.5, 3, 3.5), (0, .5, 1, 1.5, 2, 2.5))),
+                   name="NIMBRA", arena=ba.storm, sky=((24, 20, 66), (92, 84, 160)), floor=(26, 22, 62),
+                   still="LIGHTNING HITS WHAT MOVES", beaten="NIMBRA BLEW OVER",
+                   titles=["Nimbra conducts lightning. Don't blink on the wrong beat", "Can you outlast the storm conductor?"]),
+    "brushido": dict(draw=ba.brushido, moves=("thumb", "clench"), bpm=(92, 98, 104, 110),
+                     beats=(((0, 2, 3), (0, 2, 2.5, 3), (0, 1, 3)),                    # one long stroke, then quick flicks
+                            ((0, 1, 2, 2.5, 3), (0, 2, 2.5, 3, 3.5), (0, 1, 1.5, 2, 3)),
+                            ((0, 1, 2, 2.5, 3, 3.5), (0, 1, 1.5, 2, 3, 3.5), (0, 1, 2, 2.5, 3)),
+                            ((0, 1, 1.5, 2, 2.5, 3, 3.5), (0, .5, 1, 2, 2.5, 3, 3.5), (0, 1, 1.5, 2, 2.5, 3))),
+                     name="BRUSHIDO", arena=ba.scroll, sky=((120, 92, 110), (238, 214, 186)), floor=(56, 42, 62),
+                     still="WET INK. DON'T SMUDGE IT", beaten="BRUSHIDO RAN OUT OF INK",
+                     titles=["Brushido paints his enemies out of the story", "Can your fingers beat Brushido's brush?"]),
 }
 
 
@@ -93,32 +109,34 @@ def make_chart(boss, seed):
     for r, bpm in enumerate(b["bpm"]):
         spb, thumb = 60 / bpm, moves[r] == "thumb"
         rounds.append((t, moves[r]))
-        for part in (-2, 0) if r in (0, 2) else ():                                           # a bar that shows the new move, then 3 2 1 go
-            bars.append((t, spb, part))
+        if r in (0, 2):                                                # one bar shows the new move and counts 3 2 1 go
+            bars.append((t, spb, -2))
             t += 4 * spb
         one, two, three = rng.sample(b["beats"][r], 3)
-        for i, beats in enumerate((one, two, one, three)):
-            if r >= 2 and i == 2:                                      # the boss attacks: nobody moves
+        plan = (one, three) if r == 0 else (one, two, three)
+        for i, beats in enumerate(plan):
+            last = i == len(plan) - 1
+            if r == 2 and i == 1:                                      # the boss attacks: nobody moves
                 bars.append((t, spb, -1))
                 still.append((t, t + 4 * spb))
                 t += 4 * spb
                 continue
             bars.append((t, spb, r + 1))
             held, recent = None, []
-            if i == 3:
+            if last:
                 beats = [x for x in beats if x < 3]
-            if thumb and (i == 1 and r or i == 3 and r == 1):                            # one long press, then quick taps
+            if thumb and r and i == (r != 2):                            # one long press, then quick taps
                 add(t, rng.randrange(4), 1.5 * spb)
-                beats = [2, 2.5] if i == 3 else [2, 2.5, 3]
+                beats = [2, 2.5, 3]
             elif thumb:
                 pass
-            elif r == 3 or (r == 2 and i == 1):                          # one side holds, the other taps
+            elif r == 3 or (r == 2 and i == 0):                          # one side holds, the other taps
                 held = rng.randrange(2)
-                add(t, held, (2.5 if i == 3 else 3) * spb)
-            elif r == 1 and i in (1, 3):                               # both charge up together
+                add(t, held, (2.5 if last else 3) * spb)
+            elif r == 1 and i == 1:                               # both charge up together
                 for lane in (0, 1):
                     add(t, lane, 1.5 * spb)
-                beats = [2, 2.5] if i == 3 else [2, 2.5, 3]
+                beats = [2, 2.5, 3]
             for beat in beats:
                 at = t + beat * spb
                 ready = [x for x in range(lanes_of(moves[r])) if free[x] <= at + 1e-6]
@@ -135,11 +153,11 @@ def make_chart(boss, seed):
                     add(at, 1 - lane)
             t += 4 * spb
     finish = t                                                         # charge everything, then three big hits
-    last = rng.sample(range(4), 4) if moves[3] == "thumb" else None
-    for lane in last[:1] if last else (0, 1):
+    order = rng.sample(range(4), 4) if moves[3] == "thumb" else None
+    for lane in order[:1] if order else (0, 1):
         add(t, lane, 3 * spb)
     for beat in (4, 5, 6):
-        for lane in (last[beat - 3],) if last else (0, 1):
+        for lane in (order[beat - 3],) if order else (0, 1):
             add(t + beat * spb, lane)
     for _ in range(2):
         bars.append((t, spb, 4))
@@ -235,7 +253,7 @@ class Battle(rhythm.Show):
 
         # the boss: bobs to the beat, flinches when a hit lands, lunges when it attacks
         since = min((t - .16 - h for h in self.hits if h + .16 <= t), default=9)
-        state = "beaten" if over else "attack" if still or level in (-2, 0) else "hurt" if since < .13 else "idle"
+        state = "beaten" if over else "attack" if still or level == -2 else "hurt" if since < .13 else "idle"
         sprite = self.boss(state, r)
         x, y = W / 2 + 26 * math.sin(math.pi * beats / 2), HORIZON + 4 - sprite.height
         if over:
@@ -325,9 +343,7 @@ class Battle(rhythm.Show):
         elif still:
             one, two = ("STAY STILL!", (255, 90, 90)), (self.b["still"], white)
         elif level == -2:
-            one, two = (MOVES[name][1], white), (f"ROUND {r + 1}: WATCH FIRST", col)
-        elif level == 0:
-            one, two = (MOVES[name][1], white), (f"ROUND {r + 1}: GET READY", col)
+            one, two = (MOVES[name][1], white), ("GET READY" if r == 0 else "NEW MOVE", col)
         elif final:
             one, two = (("CHARGE UP!", white) if beats < 4 and t < c["finish"] + 3.4 * spb else ("SMASH!", art.YELLOW)), ("FINISHER", (255, 90, 90))
         elif any(n[2] and n[0] - .5 < t < n[0] + n[2] for n in c["notes"]):
@@ -342,11 +358,9 @@ class Battle(rhythm.Show):
             self.put(im, self.text(str(combo), 84, art.YELLOW), 118, 690)
             self.put(im, self.text("COMBO", 34, white), 118, 748)
         if level == -2:                                                # who does what, in the colour of its lane
-            self.put(im, self.text("NEXT MOVE", 60, white), W / 2, 960)
+            self.put(im, self.text(("3", "2", "1", "GO!")[min(3, int(beats))], 170, white, 12), W / 2, 980)
             for side, x, c1, k in zip(MOVES[name][3], mids, colours, press):
                 self.put(im, self.text(side, 58 if lanes == 2 else 42, c1 if k < .5 else white), road(1, x)[0], 1140)
-        if level == 0 and not over:
-            self.put(im, self.text(("3", "2", "1", "GO!")[min(3, int(beats))], 170, white, 12), W / 2, 1010)
         if over:
             self.put(im, self.text("WHICH ROUND BEAT YOU?", 62, white), W / 2, 960)
             self.put(im, self.text("COMMENT 1, 2, 3 OR 4", 54, art.YELLOW), W / 2, 1050)
